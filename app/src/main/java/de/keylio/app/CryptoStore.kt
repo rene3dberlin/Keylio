@@ -2,6 +2,7 @@ package de.keylio.app
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.Base64
 import java.io.File
 import java.io.FileOutputStream
 import java.security.KeyStore
@@ -10,7 +11,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Encrypts each text file with an Android Keystore AES-256-GCM key. */
+/** AES-GCM encryption backed by a non-exportable Android Keystore key. */
 class CryptoStore(private val directory: File) {
     private val alias = "keylio_local_vault_v1"
     private val key: SecretKey
@@ -26,11 +27,28 @@ class CryptoStore(private val directory: File) {
             return generator.generateKey()
         }
 
-    @Synchronized fun write(name: String, text: String) {
-        if (!directory.exists() && !directory.mkdirs()) error("Tresorordner konnte nicht angelegt werden")
+    private fun encryptBytes(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
-        val encrypted = cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8))
+        return cipher.iv + cipher.doFinal(plain)
+    }
+
+    private fun decryptBytes(bytes: ByteArray): ByteArray {
+        require(bytes.size > 12) { "Ungültige oder beschädigte Tresordatei" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+        return cipher.doFinal(bytes.copyOfRange(12, bytes.size))
+    }
+
+    @Synchronized fun encryptText(text: String): String =
+        Base64.encodeToString(encryptBytes(text.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+
+    @Synchronized fun decryptText(value: String): String =
+        decryptBytes(Base64.decode(value, Base64.NO_WRAP)).toString(Charsets.UTF_8)
+
+    @Synchronized fun write(name: String, text: String) {
+        if (!directory.exists() && !directory.mkdirs()) error("Tresorordner konnte nicht angelegt werden")
+        val encrypted = encryptBytes(text.toByteArray(Charsets.UTF_8))
         val target = File(directory, name)
         val temporary = File(directory, "$name.tmp")
         try {
@@ -45,13 +63,8 @@ class CryptoStore(private val directory: File) {
         }
     }
 
-    @Synchronized fun read(name: String): String {
-        val bytes = File(directory, name).readBytes()
-        require(bytes.size > 12) { "Ungültige oder beschädigte Tresordatei" }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
-        return cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8)
-    }
+    @Synchronized fun read(name: String): String =
+        decryptBytes(File(directory, name).readBytes()).toString(Charsets.UTF_8)
 
     @Synchronized fun delete(name: String) { File(directory, name).delete() }
 }

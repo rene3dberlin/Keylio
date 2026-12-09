@@ -39,6 +39,13 @@ class LibraryActivity : Activity() {
             startActivity(Intent("android.settings.INPUT_METHOD_SETTINGS"))
         } }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(actions)
+        root.addView(Button(this).apply {
+            text = "Keylio als Standard-Tastatur wählen"
+            setOnClickListener {
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.showInputMethodPicker()
+            }
+        })
         val backupActions = LinearLayout(this)
         backupActions.addView(Button(this).apply { text = "Backup erstellen"; setOnClickListener { askBackupPassword(true) } },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

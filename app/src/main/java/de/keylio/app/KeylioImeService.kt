@@ -18,7 +18,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SpellCheckerSession
-import android.view.textservice.SpellCheckerSessionListener
+import android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener
 import android.view.textservice.SuggestionsInfo
 import android.view.textservice.TextInfo
 import android.view.textservice.TextServicesManager
@@ -128,7 +128,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         if (word == lastRequestedWord) return
         lastRequestedWord = word
-        try { spellSession?.getSuggestions(TextInfo(word), 5, true) } catch (_: Exception) {}
+        try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) {}
     }
 
     private fun updateSuggestions() {
@@ -185,7 +185,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val mode = prefs.getString("layoutMode", "normal")
         val widthPercent = settingInt("width", 100).coerceIn(70, 100)
         val actualWidth = if (mode == "compact") minOf(widthPercent, 82) else if (mode == "left" || mode == "right") minOf(widthPercent, 88) else widthPercent
-        val gravity = when (mode) {
+        val windowGravity = when (mode) {
             "left" -> Gravity.BOTTOM or Gravity.LEFT
             "right" -> Gravity.BOTTOM or Gravity.RIGHT
             "compact" -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -193,7 +193,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         root.layoutParams = android.widget.FrameLayout.LayoutParams(
             if (actualWidth >= 100) ViewGroup.LayoutParams.MATCH_PARENT else (resources.displayMetrics.widthPixels * actualWidth / 100),
-            ViewGroup.LayoutParams.WRAP_CONTENT, gravity
+            ViewGroup.LayoutParams.WRAP_CONTENT, windowGravity
         )
 
         if (sensitiveField) {

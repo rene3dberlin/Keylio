@@ -55,8 +55,8 @@ class KeylioImeService : InputMethodService() {
             root.addView(toolbar)
         }
         if (!symbols) {
-            addLetterRow(root, "qwertzuiop")
-            addLetterRow(root, "asdfghjkl")
+            addLetterRow(root, "qwertzuiopü")
+            addLetterRow(root, "asdfghjklöä")
             val third = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             third.addView(key("⇧") { shifted = !shifted; rebuildKeyboard() }, weight(1.15f))
             "yxcvbnm".forEach { ch -> third.addView(letterKey(ch), weight(1f)) }
@@ -71,7 +71,7 @@ class KeylioImeService : InputMethodService() {
             bottom.addView(key("↵") { commit("\n") }, weight(1.05f))
             root.addView(bottom)
         } else {
-            addSymbolRow(root, "1234567890")
+            addSymbolRow(root, "1234567890ß")
             addSymbolRow(root, "@#€%&-+()")
             addSymbolRow(root, "*/:;!?'\"")
             val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

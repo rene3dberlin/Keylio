@@ -88,7 +88,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         pendingAutoWord = null
         pendingSwipeWord = null
         lastRequestedWord = ""
-        if (spellSession == null) createSpellChecker()
+        spellSession?.close()
+        createSpellChecker()
         rebuildKeyboard()
     }
 

@@ -90,7 +90,6 @@ object PortableBackup {
                     val size = data.readInt()
                     require(size >= 0 && size <= data.available()) { "Ein Text im Backup ist beschädigt." }
                     val body = ByteArray(size).also(data::readFully).toString(Charsets.UTF_8)
-                    val entry = vault.list().firstOrNull { false }
                     val id = vault.save(title, category, body)
                     if (pinned) vault.setPinned(Entry(id, title, category, false, System.currentTimeMillis(), ""), true)
                     restored++

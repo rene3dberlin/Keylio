@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -27,13 +29,13 @@ class LibraryActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         vault = VaultDatabase(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 24, 20, 12) }
-        root.addView(TextView(this).apply { text = "Keylio"; textSize = 30f; setTypeface(null, Typeface.BOLD) })
-        root.addView(TextView(this).apply { text = "Deine lokale Text- und Codebibliothek"; textSize = 14f })
-        search = EditText(this).apply { hint = "Texte durchsuchen"; setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT }
-        root.addView(Button(this).apply { text = "⚙ Tastatur & Design einstellen"; setOnClickListener { startActivity(Intent(this@LibraryActivity, SettingsActivity::class.java)) } })
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(12)); setBackgroundColor(Color.rgb(244,247,252)) }
+        root.addView(TextView(this).apply { text = "Keylio"; textSize = 30f; setTypeface(null, Typeface.BOLD); setTextColor(Color.rgb(25,34,50)); setPadding(dp(2), dp(4), 0, 0) })
+        root.addView(TextView(this).apply { text = "Deine lokale Text- und Codebibliothek"; textSize = 13f; setTextColor(Color.rgb(111,124,145)); setPadding(dp(2), 0, 0, dp(14)) })
+        search = EditText(this).apply { hint = "⌕  Texte durchsuchen"; setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT; textSize = 14f; setPadding(dp(14), dp(10), dp(14), dp(10)); background = panelShape(Color.WHITE, 14) }
+        root.addView(styledButton().apply { text = "⚙ Tastatur & Design einstellen"; setOnClickListener { startActivity(Intent(this@LibraryActivity, SettingsActivity::class.java)) } })
         root.addView(search)
-        val actions = LinearLayout(this)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply { text = "＋ Neuer Text"; setOnClickListener { editEntry(null) } },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         actions.addView(Button(this).apply { text = "Tastatur aktivieren"; setOnClickListener {
@@ -47,7 +49,7 @@ class LibraryActivity : Activity() {
                 imm.showInputMethodPicker()
             }
         })
-        val backupActions = LinearLayout(this)
+        val backupActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         backupActions.addView(Button(this).apply { text = "Backup erstellen"; setOnClickListener { askBackupPassword(true) } },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         backupActions.addView(Button(this).apply { text = "Backup importieren"; setOnClickListener { askBackupPassword(false) } },
@@ -58,7 +60,7 @@ class LibraryActivity : Activity() {
             textSize = 11f
         })
         val scroll = ScrollView(this)
-        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, dp(18)) }
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -172,13 +174,14 @@ class LibraryActivity : Activity() {
                     return@runOnUiThread
                 }
                 entries.forEach { entry ->
-                    val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 12, 8, 12) }
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(12)); background = panelShape(Color.WHITE, 17) }
                     row.addView(TextView(this).apply {
                         text = (if (entry.pinned) "📌 " else "") + entry.title
-                        textSize = 18f
+                        textSize = 16f
+                        setTextColor(Color.rgb(25,34,50))
                         setTypeface(null, Typeface.BOLD)
                     })
-                    row.addView(TextView(this).apply { text = entry.category; textSize = 12f })
+                    row.addView(TextView(this).apply { text = entry.category.ifBlank { "Allgemein" }; textSize = 11f; setTextColor(Color.rgb(111,124,145)); setPadding(0, dp(3), 0, dp(8)) })
                     val buttons = LinearLayout(this)
                     buttons.addView(Button(this).apply { text = "Öffnen"; setOnClickListener { showText(entry) } })
                     buttons.addView(Button(this).apply { text = "Bearbeiten"; setOnClickListener { editEntry(entry) } })
@@ -192,9 +195,7 @@ class LibraryActivity : Activity() {
                             .setPositiveButton("Löschen") { _, _ -> vault.delete(entry); refresh() }.show()
                     } })
                     row.addView(buttons)
-                    list.addView(row)
-                    list.addView(android.view.View(this).apply { setBackgroundColor(0x22000000) },
-                        LinearLayout.LayoutParams(-1, 1))
+                    list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
                 }
                 if (list.childCount == 0) list.addView(TextView(this).apply {
                     text = "Noch keine gespeicherten Texte. Tippe auf „Neuer Text“."
@@ -248,6 +249,22 @@ class LibraryActivity : Activity() {
                     refresh()
                 } catch (e: Exception) { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
             }.show()
+    }
+
+
+    private fun styledButton() = Button(this).apply {
+        textSize = 12f
+        isAllCaps = false
+        setTextColor(Color.rgb(35, 91, 125))
+        background = panelShape(Color.rgb(225, 241, 248), 13)
+        setPadding(dp(10), dp(5), dp(10), dp(5))
+        minHeight = dp(42)
+        stateListAnimator = null
+    }
+
+    private fun panelShape(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

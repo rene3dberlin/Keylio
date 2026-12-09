@@ -7,7 +7,7 @@ import android.inputmethodservice.InputMethodService
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.InputConnection
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -18,9 +18,20 @@ import android.widget.Toast
 class KeylioImeService : InputMethodService() {
     private var shifted = false
     private var symbols = false
+    private var sensitiveField = false
     private var keyboardRoot: LinearLayout? = null
 
     override fun onCreateInputView(): View = buildKeyboard()
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        val variation = info?.inputType?.and(android.text.InputType.TYPE_MASK_VARIATION) ?: 0
+        sensitiveField = variation == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        rebuildKeyboard()
+    }
 
     private fun buildKeyboard(): View {
         val root = LinearLayout(this).apply {
@@ -29,11 +40,20 @@ class KeylioImeService : InputMethodService() {
             setBackgroundColor(Color.rgb(226, 230, 237))
         }
         keyboardRoot = root
-        val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        toolbar.addView(key("Keylio ▤") { openLibrary() }, weight(1f))
-        toolbar.addView(key("Gespeichert") { showSavedTexts() }, weight(1.25f))
-        toolbar.addView(key("Clipboard +") { saveClipboardText() }, weight(1f))
-        root.addView(toolbar)
+        if (sensitiveField) {
+            root.addView(TextView(this).apply {
+                text = "Sicheres Eingabefeld · Keylio-Speicher deaktiviert"
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(4), 0, dp(8))
+            })
+        } else {
+            val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            toolbar.addView(key("Keylio ▤") { openLibrary() }, weight(1f))
+            toolbar.addView(key("Gespeichert") { showSavedTexts() }, weight(1.25f))
+            toolbar.addView(key("Clipboard +") { saveClipboardText() }, weight(1f))
+            root.addView(toolbar)
+        }
         if (!symbols) {
             addLetterRow(root, "qwertzuiop")
             addLetterRow(root, "asdfghjkl")
@@ -95,6 +115,7 @@ class KeylioImeService : InputMethodService() {
     }
 
     private fun showSavedTexts() {
+        if (sensitiveField) return
         val root = keyboardRoot ?: return
         root.removeAllViews()
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -135,6 +156,7 @@ class KeylioImeService : InputMethodService() {
     }
 
     private fun saveClipboardText() {
+        if (sensitiveField) return
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         val value = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
         if (value.isNullOrEmpty()) {

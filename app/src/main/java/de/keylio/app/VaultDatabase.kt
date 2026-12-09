@@ -30,7 +30,7 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
             }
         crypto.write(fileName, text)
         val values = ContentValues().apply {
-            put("title", title); put("category", category); put("updated_at", System.currentTimeMillis())
+            put("title", title.trim()); put("category", category.trim()); put("updated_at", System.currentTimeMillis())
             put("file_name", fileName)
         }
         return if (id == null) db.insertOrThrow("entries", null, values) else {
@@ -41,12 +41,20 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
 
     @Synchronized fun list(query: String = ""): List<Entry> {
         val result = mutableListOf<Entry>()
-        val cursor = readableDatabase.rawQuery(
-            "SELECT id,title,category,pinned,updated_at,file_name FROM entries WHERE title LIKE ? OR category LIKE ? ORDER BY pinned DESC, updated_at DESC",
-            arrayOf("%$query%", "%$query%")
-        )
-        cursor.use { while (it.moveToNext()) result += Entry(it.getLong(0), it.getString(1), it.getString(2),
-            it.getInt(3) != 0, it.getLong(4), it.getString(5)) }
+        readableDatabase.rawQuery(
+            "SELECT id,title,category,pinned,updated_at,file_name FROM entries ORDER BY pinned DESC, updated_at DESC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val entry = Entry(cursor.getLong(0), cursor.getString(1), cursor.getString(2),
+                    cursor.getInt(3) != 0, cursor.getLong(4), cursor.getString(5))
+                if (query.isBlank() || entry.title.contains(query, true) ||
+                    entry.category.contains(query, true) ||
+                    runCatching { crypto.read(entry.fileName).contains(query, true) }.getOrDefault(false)) {
+                    result += entry
+                }
+            }
+        }
         return result
     }
 

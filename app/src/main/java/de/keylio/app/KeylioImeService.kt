@@ -11,7 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -30,12 +29,11 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private var shifted = false
     private var symbols = false
     private var sensitiveField = false
-    private var keyboardRoot: SwipeRoot? = null
+    private var keyboardRoot: LinearLayout? = null
     private var spellSession: SpellCheckerSession? = null
     private var suggestionRow: LinearLayout? = null
     private var lastRequestedWord = ""
     private var pendingAutoWord: String? = null
-    private var pendingSwipeWord: String? = null
     private val prefs by lazy { getSharedPreferences("keylio_settings", Context.MODE_PRIVATE) }
 
     private fun settingInt(k: String, d: Int) = prefs.getInt(k, d)
@@ -86,7 +84,6 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             v == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
         pendingAutoWord = null
-        pendingSwipeWord = null
         lastRequestedWord = ""
         spellSession?.close()
         createSpellChecker()
@@ -107,15 +104,6 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                     currentInputConnection?.deleteSurroundingText(autoWord.length + 1, 0)
                     currentInputConnection?.commitText("$replacement ", 1)
                 }
-            }
-        }
-        val swipeWord = pendingSwipeWord
-        if (swipeWord != null) {
-            pendingSwipeWord = null
-            val candidate = suggestions.firstOrNull()
-            if (candidate != null && !candidate.equals(swipeWord, true)) {
-                showSuggestions(listOf(candidate) + suggestions.filterNot { it.equals(candidate, true) })
-                return
             }
         }
         showSuggestions(suggestions)
@@ -170,19 +158,12 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     override fun onCreateInputView(): View = buildKeyboard()
 
     private fun buildKeyboard(): View {
-        val root = SwipeRoot(this)
-        keyboardRoot = root
-        root.orientation = LinearLayout.VERTICAL
-        root.setPadding(dp(4), dp(4), dp(4), dp(4))
-        root.setBackgroundColor(bg())
-        root.onSwipe = { path ->
-            if (!sensitiveField && settingBool("swipeTyping", true) && path.length >= 3) {
-                currentInputConnection?.commitText(path, 1)
-                pendingSwipeWord = path
-                lastRequestedWord = ""
-                requestSuggestions(path)
-            }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setBackgroundColor(bg())
         }
+        keyboardRoot = root
         val mode = prefs.getString("layoutMode", "normal")
         val widthPercent = settingInt("width", 100).coerceIn(70, 100)
         val actualWidth = if (mode == "compact") minOf(widthPercent, 82) else if (mode == "left" || mode == "right") minOf(widthPercent, 88) else widthPercent
@@ -305,56 +286,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         else -> arrayOf(ch.toString())
     }
 
-    private fun spaceKey(): Button {
-        var downX = 0f
-        var moved = false
-        var lastStep = 0
-        return key("Leer") { commitSpace() }.apply {
-            setOnTouchListener { view, event ->
-                if (!settingBool("cursorSwipe", true)) return@setOnTouchListener false
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> { downX = event.x; moved = false; lastStep = 0; true }
-                    MotionEvent.ACTION_MOVE -> {
-                        val step = ((event.x - downX) / dp(12)).toInt()
-                        if (abs(step) >= 1) {
-                            moved = true
-                            val delta = step - lastStep
-                            if (delta != 0) moveCursor(delta)
-                            lastStep = step
-                        }
-                        true
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        if (!moved) view.performClick()
-                        true
-                    }
-                    MotionEvent.ACTION_CANCEL -> true
-                    else -> true
-                }
-            }
-        }
-    }
-
-    private fun commitSpace() {
-        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
-        val word = Regex("[\\p{L}]+$").find(before)?.value
-        commit(" ")
-        if (settingBool("autoCorrect", false) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
-            pendingAutoWord = word
-            try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) { pendingAutoWord = null }
-        }
-        lastRequestedWord = ""
-        updateSuggestions()
-    }
-
-    private fun moveCursor(delta: Int) {
-        try {
-            val extracted = currentInputConnection?.getExtractedText(ExtractedTextRequest(), 0) ?: return
-            val start = (extracted.selectionStart + delta).coerceIn(0, extracted.text?.length ?: 0)
-            val end = (extracted.selectionEnd + delta).coerceIn(0, extracted.text?.length ?: 0)
-            currentInputConnection?.setSelection(start, end)
-        } catch (_: Exception) {}
-    }
+    private fun spaceKey(): Button = key("Leer") { commitSpace() }
 
     private fun rebuildKeyboard() {
         val old = keyboardRoot ?: return
@@ -487,63 +419,4 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private inner class SwipeRoot(context: Context) : LinearLayout(context) {
-        var onSwipe: ((String) -> Unit)? = null
-        private var startX = 0f
-        private var startY = 0f
-        private var path = StringBuilder()
-        private var swiping = false
-
-        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-            if (!settingBool("swipeTyping", true) || sensitiveField) return super.dispatchTouchEvent(event)
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = event.rawX; startY = event.rawY
-                    path = StringBuilder()
-                    appendLetterAt(event.rawX, event.rawY)
-                    swiping = false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    appendLetterAt(event.rawX, event.rawY)
-                    if (path.length >= 3 && (abs(event.rawX - startX) > dp(34) || abs(event.rawY - startY) > dp(28))) swiping = true
-                    if (swiping) return true
-                }
-                MotionEvent.ACTION_UP -> {
-                    appendLetterAt(event.rawX, event.rawY)
-                    if (swiping && path.length >= 3) {
-                        onSwipe?.invoke(path.toString())
-                        path.clear()
-                        swiping = false
-                        return true
-                    }
-                    path.clear()
-                    swiping = false
-                }
-                MotionEvent.ACTION_CANCEL -> { path.clear(); swiping = false }
-            }
-            return super.dispatchTouchEvent(event)
-        }
-
-        private fun appendLetterAt(x: Float, y: Float) {
-            val found = findLetter(this, x, y) ?: return
-            if (path.isEmpty() || path.last() != found) path.append(found)
-        }
-
-        private fun findLetter(group: ViewGroup, x: Float, y: Float): Char? {
-            for (i in 0 until group.childCount) {
-                val child = group.getChildAt(i)
-                if (child is ViewGroup) {
-                    val nested = findLetter(child, x, y)
-                    if (nested != null) return nested
-                }
-                val tag = child.tag as? String ?: continue
-                if (!tag.startsWith("keylio-letter:")) continue
-                val location = IntArray(2)
-                child.getLocationOnScreen(location)
-                if (x >= location[0] && x <= location[0] + child.width && y >= location[1] && y <= location[1] + child.height)
-                    return tag.substringAfter(":").firstOrNull()
-            }
-            return null
-        }
-    }
 }

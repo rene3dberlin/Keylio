@@ -3,6 +3,7 @@ package de.keylio.app
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -25,15 +26,26 @@ class CryptoStore(private val directory: File) {
             return generator.generateKey()
         }
 
-    fun write(name: String, text: String) {
-        directory.mkdirs()
+    @Synchronized fun write(name: String, text: String) {
+        if (!directory.exists() && !directory.mkdirs()) error("Tresorordner konnte nicht angelegt werden")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         val encrypted = cipher.iv + cipher.doFinal(text.toByteArray(Charsets.UTF_8))
-        File(directory, name).writeBytes(encrypted)
+        val target = File(directory, name)
+        val temporary = File(directory, "$name.tmp")
+        try {
+            FileOutputStream(temporary).use { stream ->
+                stream.write(encrypted)
+                stream.fd.sync()
+            }
+            if (target.exists() && !target.delete()) error("Alte Tresordatei konnte nicht ersetzt werden")
+            if (!temporary.renameTo(target)) error("Tresordatei konnte nicht gespeichert werden")
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
     }
 
-    fun read(name: String): String {
+    @Synchronized fun read(name: String): String {
         val bytes = File(directory, name).readBytes()
         require(bytes.size > 12) { "Ungültige oder beschädigte Tresordatei" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -41,5 +53,5 @@ class CryptoStore(private val directory: File) {
         return cipher.doFinal(bytes.copyOfRange(12, bytes.size)).toString(Charsets.UTF_8)
     }
 
-    fun delete(name: String) { File(directory, name).delete() }
+    @Synchronized fun delete(name: String) { File(directory, name).delete() }
 }

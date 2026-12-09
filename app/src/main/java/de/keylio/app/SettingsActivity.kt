@@ -110,8 +110,7 @@ class SettingsActivity : Activity() {
         }
         addView(eyebrow)
         addView(TextView(this@SettingsActivity).apply {
-            text = "Keylio fühlt sich
-an wie deins."; textSize = 25f
+            text = "Keylio fühlt sich an wie deins."; textSize = 25f
             setTypeface(null, Typeface.BOLD); setTextColor(if (dark) Color.WHITE else Color.rgb(20, 48, 65))
             setPadding(0, dp(8), 0, dp(5))
         })

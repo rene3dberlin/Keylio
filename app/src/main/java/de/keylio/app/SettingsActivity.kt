@@ -27,8 +27,6 @@ class SettingsActivity : Activity() {
         choice("Wörterbuch", "language", listOf("Automatisch","Deutsch","English"), listOf("auto","de","en"))
         toggle("Wortvorschläge anzeigen", "suggestions", true)
         toggle("Automatische Korrektur", "autoCorrect", false)
-        toggle("Wisch-Eingabe aktivieren", "swipeTyping", true)
-        toggle("Cursor mit Wisch auf Leertaste bewegen", "cursorSwipe", true)
         toggle("Zahlenreihe anzeigen", "numberRow", false)
         toggle("Sonderzeichen durch langes Drücken", "longPressChars", true)
         toggle("Umlaute in der unteren Reihe", "umlauts", true)

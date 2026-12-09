@@ -21,7 +21,7 @@ class LibraryActivity : Activity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 24, 20, 12) }
         root.addView(TextView(this).apply { text = "Keylio"; textSize = 30f; setTypeface(null, Typeface.BOLD) })
         root.addView(TextView(this).apply { text = "Deine lokale Text- und Codebibliothek"; textSize = 14f })
-        search = EditText(this).apply { hint = "Texte durchsuchen"; singleLine = true }
+        search = EditText(this).apply { hint = "Texte durchsuchen"; setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT }
         root.addView(search)
         val actions = LinearLayout(this)
         actions.addView(Button(this).apply { text = "＋ Neuer Text"; setOnClickListener { editEntry(null) } },
@@ -42,6 +42,8 @@ class LibraryActivity : Activity() {
         })
         refresh()
     }
+
+    override fun onResume() { super.onResume(); if (::list.isInitialized) refresh() }
 
     private fun refresh() {
         list.removeAllViews()
@@ -64,12 +66,21 @@ class LibraryActivity : Activity() {
             list.addView(android.view.View(this).apply { setBackgroundColor(0x22000000) },
                 LinearLayout.LayoutParams(-1, 1))
         }
+        if (list.childCount == 0) list.addView(TextView(this).apply {
+            text = "Noch keine gespeicherten Texte. Tippe auf „Neuer Text“."
+            setPadding(12, 24, 12, 24)
+        })
     }
 
     private fun showText(entry: Entry) {
         val content = try { vault.text(entry) } catch (e: Exception) { "Fehler beim Lesen: ${e.message}" }
-        val view = EditText(this).apply { setText(content); isFocusable = false; isFocusableInTouchMode = false }
-        AlertDialog.Builder(this).setTitle(entry.title).setView(view)
+        val view = TextView(this).apply {
+            text = content
+            textSize = 15f
+            setTextIsSelectable(true)
+            setPadding(16, 12, 16, 12)
+        }
+        AlertDialog.Builder(this).setTitle(entry.title).setView(ScrollView(this).apply { addView(view) })
             .setPositiveButton("Schließen", null)
             .setNeutralButton("Kopieren") { _, _ ->
                 val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -84,13 +95,13 @@ class LibraryActivity : Activity() {
         val category = EditText(this).apply { hint = "Kategorie"; setText(entry?.category.orEmpty()) }
         val body = EditText(this).apply {
             hint = "Text oder vollständigen Code einfügen"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             gravity = Gravity.TOP
-            minLines = 8
+            minLines = 10
             setText(entry?.let { vault.text(it) }.orEmpty())
         }
         panel.addView(title); panel.addView(category); panel.addView(body,
-            LinearLayout.LayoutParams(-1, 0, 1f))
+            LinearLayout.LayoutParams(-1, dp(280)))
         AlertDialog.Builder(this).setTitle(if (entry == null) "Neuer Eintrag" else "Eintrag bearbeiten")
             .setView(panel).setNegativeButton("Abbrechen", null)
             .setPositiveButton("Speichern") { _, _ ->
@@ -100,4 +111,6 @@ class LibraryActivity : Activity() {
                 } catch (e: Exception) { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
             }.show()
     }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

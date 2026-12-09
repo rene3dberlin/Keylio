@@ -16,6 +16,8 @@ class LibraryActivity : Activity() {
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
     private var backupPassword: CharArray? = null
+    private val searchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var searchGeneration = 0
 
     companion object {
         private const val REQUEST_EXPORT = 4101
@@ -144,30 +146,60 @@ class LibraryActivity : Activity() {
     }
 
     private fun refresh() {
+        if (!::list.isInitialized) return
+        val generation = ++searchGeneration
+        val query = search.text?.toString().orEmpty()
         list.removeAllViews()
-        vault.list(search.text?.toString().orEmpty()).forEach { entry ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 12, 8, 12) }
-            row.addView(TextView(this).apply { text = (if (entry.pinned) "📌 " else "") + entry.title; textSize = 18f; setTypeface(null, Typeface.BOLD) })
-            row.addView(TextView(this).apply { text = entry.category; textSize = 12f })
-            val buttons = LinearLayout(this)
-            buttons.addView(Button(this).apply { text = "Öffnen"; setOnClickListener { showText(entry) } })
-            buttons.addView(Button(this).apply { text = "Bearbeiten"; setOnClickListener { editEntry(entry) } })
-            buttons.addView(Button(this).apply { text = if (entry.pinned) "Lösen" else "Anheften"; setOnClickListener {
-                vault.setPinned(entry, !entry.pinned); refresh()
-            } })
-            buttons.addView(Button(this).apply { text = "Löschen"; setOnClickListener {
-                AlertDialog.Builder(this@LibraryActivity).setMessage("Eintrag wirklich löschen?")
-                    .setNegativeButton("Abbrechen", null).setPositiveButton("Löschen") { _, _ -> vault.delete(entry); refresh() }.show()
-            } })
-            row.addView(buttons)
-            list.addView(row)
-            list.addView(android.view.View(this).apply { setBackgroundColor(0x22000000) },
-                LinearLayout.LayoutParams(-1, 1))
+        list.addView(TextView(this).apply { text = "Suche …"; setPadding(12, 16, 12, 16) })
+        searchExecutor.execute {
+            val result = runCatching { vault.list(query) }
+            runOnUiThread {
+                if (generation != searchGeneration || isFinishing || isDestroyed) return@runOnUiThread
+                list.removeAllViews()
+                val entries = result.getOrElse {
+                    list.addView(TextView(this).apply {
+                        text = "Fehler beim Laden: ${it.message}"
+                        setPadding(12, 16, 12, 16)
+                    })
+                    return@runOnUiThread
+                }
+                entries.forEach { entry ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 12, 8, 12) }
+                    row.addView(TextView(this).apply {
+                        text = (if (entry.pinned) "📌 " else "") + entry.title
+                        textSize = 18f
+                        setTypeface(null, Typeface.BOLD)
+                    })
+                    row.addView(TextView(this).apply { text = entry.category; textSize = 12f })
+                    val buttons = LinearLayout(this)
+                    buttons.addView(Button(this).apply { text = "Öffnen"; setOnClickListener { showText(entry) } })
+                    buttons.addView(Button(this).apply { text = "Bearbeiten"; setOnClickListener { editEntry(entry) } })
+                    buttons.addView(Button(this).apply {
+                        text = if (entry.pinned) "Lösen" else "Anheften"
+                        setOnClickListener { vault.setPinned(entry, !entry.pinned); refresh() }
+                    })
+                    buttons.addView(Button(this).apply { text = "Löschen"; setOnClickListener {
+                        AlertDialog.Builder(this@LibraryActivity).setMessage("Eintrag wirklich löschen?")
+                            .setNegativeButton("Abbrechen", null)
+                            .setPositiveButton("Löschen") { _, _ -> vault.delete(entry); refresh() }.show()
+                    } })
+                    row.addView(buttons)
+                    list.addView(row)
+                    list.addView(android.view.View(this).apply { setBackgroundColor(0x22000000) },
+                        LinearLayout.LayoutParams(-1, 1))
+                }
+                if (list.childCount == 0) list.addView(TextView(this).apply {
+                    text = "Noch keine gespeicherten Texte. Tippe auf „Neuer Text“."
+                    setPadding(12, 24, 12, 24)
+                })
+            }
         }
-        if (list.childCount == 0) list.addView(TextView(this).apply {
-            text = "Noch keine gespeicherten Texte. Tippe auf „Neuer Text“."
-            setPadding(12, 24, 12, 24)
-        })
+    }
+
+    override fun onDestroy() {
+        searchGeneration++
+        searchExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun showText(entry: Entry) {

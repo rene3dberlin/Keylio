@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.util.UUID
 
-class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.db", null, 1) {
+class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.db", null, 2) {
     private val crypto = CryptoStore(context.filesDir.resolve("vault"))
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -19,7 +19,23 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
             file_name TEXT NOT NULL UNIQUE
         )""")
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.rawQuery("SELECT id,title,category FROM entries", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    val title = cursor.getString(1)
+                    val category = cursor.getString(2)
+                    val values = ContentValues().apply {
+                        put("title", crypto.encryptText(title))
+                        put("category", crypto.encryptText(category))
+                    }
+                    db.update("entries", values, "id=?", arrayOf(id.toString()))
+                }
+            }
+        }
+    }
 
     @Synchronized fun save(title: String, category: String, text: String, id: Long? = null): Long {
         require(title.isNotBlank()) { "Bitte einen Titel eingeben." }
@@ -30,7 +46,9 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
             }
         crypto.write(fileName, text)
         val values = ContentValues().apply {
-            put("title", title.trim()); put("category", category.trim()); put("updated_at", System.currentTimeMillis())
+            put("title", crypto.encryptText(title.trim()))
+            put("category", crypto.encryptText(category.trim()))
+            put("updated_at", System.currentTimeMillis())
             put("file_name", fileName)
         }
         return if (id == null) db.insertOrThrow("entries", null, values) else {
@@ -46,10 +64,12 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
             null
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                val entry = Entry(cursor.getLong(0), cursor.getString(1), cursor.getString(2),
+                val title = crypto.decryptText(cursor.getString(1))
+                val category = crypto.decryptText(cursor.getString(2))
+                val entry = Entry(cursor.getLong(0), title, category,
                     cursor.getInt(3) != 0, cursor.getLong(4), cursor.getString(5))
-                if (query.isBlank() || entry.title.contains(query, true) ||
-                    entry.category.contains(query, true) ||
+                if (query.isBlank() || title.contains(query, true) ||
+                    category.contains(query, true) ||
                     runCatching { crypto.read(entry.fileName).contains(query, true) }.getOrDefault(false)) {
                     result += entry
                 }

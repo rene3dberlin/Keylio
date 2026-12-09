@@ -336,7 +336,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun commitSpace() {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
-        val word = Regex("[\\\\p{L}]+$").find(before)?.value
+        val word = Regex("[\\p{L}]+$").find(before)?.value
         commit(" ")
         if (settingBool("autoCorrect", false) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
             pendingAutoWord = word

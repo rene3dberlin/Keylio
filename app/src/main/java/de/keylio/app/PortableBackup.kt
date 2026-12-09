@@ -60,7 +60,8 @@ object PortableBackup {
     fun import(input: InputStream, vault: VaultDatabase, password: CharArray): Int {
         require(password.size >= 8) { "Bitte das Backup-Passwort eingeben." }
         try {
-            val raw = DataInputStream(input).use { data ->
+            val encodedFile = input.readBytes()
+            val raw = DataInputStream(ByteArrayInputStream(encodedFile)).use { data ->
                 val foundMagic = ByteArray(4).also(data::readFully)
                 require(foundMagic.contentEquals(magic)) { "Das ist keine Keylio-Backup-Datei." }
                 val version = data.readInt()
@@ -68,7 +69,7 @@ object PortableBackup {
                 val salt = ByteArray(16).also(data::readFully)
                 val iv = ByteArray(12).also(data::readFully)
                 val length = data.readInt()
-                require(length >= 16) { "Die Backup-Datei ist beschädigt." }
+                require(length >= 16 && length <= data.available()) { "Die Backup-Datei ist beschädigt." }
                 val encrypted = ByteArray(length).also(data::readFully)
                 require(data.read() == -1) { "Die Backup-Datei enthält ungültige Zusatzdaten." }
                 Triple(salt, iv, encrypted)
@@ -82,7 +83,7 @@ object PortableBackup {
             var restored = 0
             DataInputStream(ByteArrayInputStream(plain)).use { data ->
                 val count = data.readInt()
-                require(count in 0..100_000) { "Ungültige Anzahl an Einträgen im Backup." }
+                require(count >= 0 && count <= data.available() / 9) { "Ungültige Anzahl an Einträgen im Backup." }
                 repeat(count) {
                     val title = data.readUTF()
                     val category = data.readUTF()

@@ -31,6 +31,7 @@ class LibraryActivity : Activity() {
         root.addView(TextView(this).apply { text = "Keylio"; textSize = 30f; setTypeface(null, Typeface.BOLD) })
         root.addView(TextView(this).apply { text = "Deine lokale Text- und Codebibliothek"; textSize = 14f })
         search = EditText(this).apply { hint = "Texte durchsuchen"; setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT }
+        root.addView(Button(this).apply { text = "⚙ Tastatur & Design einstellen"; setOnClickListener { startActivity(Intent(this@LibraryActivity, SettingsActivity::class.java)) } })
         root.addView(search)
         val actions = LinearLayout(this)
         actions.addView(Button(this).apply { text = "＋ Neuer Text"; setOnClickListener { editEntry(null) } },

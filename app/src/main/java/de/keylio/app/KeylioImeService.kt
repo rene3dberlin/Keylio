@@ -324,8 +324,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                         true
                     }
                     MotionEvent.ACTION_UP -> {
-                        if (!moved) { commit(" "); updateSuggestions() }
-                        view.performClick()
+                        if (!moved) view.performClick()
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> true

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -14,6 +15,12 @@ class LibraryActivity : Activity() {
     private lateinit var vault: VaultDatabase
     private lateinit var list: LinearLayout
     private lateinit var search: EditText
+    private var backupPassword: CharArray? = null
+
+    companion object {
+        private const val REQUEST_EXPORT = 4101
+        private const val REQUEST_IMPORT = 4102
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,6 +37,16 @@ class LibraryActivity : Activity() {
             startActivity(Intent("android.settings.INPUT_METHOD_SETTINGS"))
         } }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(actions)
+        val backupActions = LinearLayout(this)
+        backupActions.addView(Button(this).apply { text = "Backup erstellen"; setOnClickListener { askBackupPassword(true) } },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        backupActions.addView(Button(this).apply { text = "Backup importieren"; setOnClickListener { askBackupPassword(false) } },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(backupActions)
+        root.addView(TextView(this).apply {
+            text = "Privat & offline · Backup ist passwortverschlüsselt und auf anderen Geräten wiederherstellbar."
+            textSize = 11f
+        })
         val scroll = ScrollView(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list)
@@ -44,6 +61,87 @@ class LibraryActivity : Activity() {
     }
 
     override fun onResume() { super.onResume(); if (::list.isInitialized) refresh() }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) {
+            backupPassword?.fill('\u0000')
+            backupPassword = null
+            return
+        }
+        val uri = data.data ?: return
+        val password = backupPassword ?: return
+        backupPassword = null
+        try {
+            when (requestCode) {
+                REQUEST_EXPORT -> {
+                    contentResolver.openOutputStream(uri)?.use { PortableBackup.export(vault, password, it) }
+                        ?: error("Datei konnte nicht geschrieben werden.")
+                    Toast.makeText(this, "Verschlüsseltes Keylio-Backup erstellt.", Toast.LENGTH_LONG).show()
+                }
+                REQUEST_IMPORT -> {
+                    val count = contentResolver.openInputStream(uri)?.use { PortableBackup.import(it, vault, password) }
+                        ?: error("Datei konnte nicht gelesen werden.")
+                    refresh()
+                    Toast.makeText(this, "$count Einträge wiederhergestellt.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Backup-Fehler: ${e.message}", Toast.LENGTH_LONG).show()
+        } finally {
+            password.fill('\u0000')
+        }
+    }
+
+    private fun askBackupPassword(export: Boolean) {
+        val passwordField = EditText(this).apply {
+            hint = "Backup-Passwort (mindestens 8 Zeichen)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this).setTitle(if (export) "Backup verschlüsseln" else "Backup entsperren")
+            .setMessage(if (export) "Dieses Passwort wird zum Wiederherstellen auf einem neuen Handy benötigt. Bewahre es sicher auf." else "Gib das Passwort ein, das beim Erstellen des Backups verwendet wurde.")
+            .setView(passwordField).setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Weiter") { _, _ ->
+                val entered = passwordField.text.toString()
+                if (entered.length < 8) {
+                    Toast.makeText(this, "Mindestens 8 Zeichen verwenden.", Toast.LENGTH_LONG).show()
+                } else if (export) {
+                    confirmBackupPassword(entered)
+                } else {
+                    backupPassword = entered.toCharArray()
+                    chooseBackupFile(false)
+                }
+            }.show()
+    }
+
+    private fun confirmBackupPassword(first: String) {
+        val confirm = EditText(this).apply {
+            hint = "Passwort wiederholen"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this).setTitle("Passwort bestätigen").setView(confirm)
+            .setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Backup-Datei wählen") { _, _ ->
+                if (confirm.text.toString() != first) {
+                    Toast.makeText(this, "Die Passwörter stimmen nicht überein.", Toast.LENGTH_LONG).show()
+                } else {
+                    backupPassword = first.toCharArray()
+                    chooseBackupFile(true)
+                }
+            }.show()
+    }
+
+    private fun chooseBackupFile(export: Boolean) {
+        val intent = if (export) Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, "Keylio-Backup.klyo")
+        } else Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+        }
+        startActivityForResult(intent, if (export) REQUEST_EXPORT else REQUEST_IMPORT)
+    }
 
     private fun refresh() {
         list.removeAllViews()
@@ -95,7 +193,7 @@ class LibraryActivity : Activity() {
         val category = EditText(this).apply { hint = "Kategorie"; setText(entry?.category.orEmpty()) }
         val body = EditText(this).apply {
             hint = "Text oder vollständigen Code einfügen"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.TOP
             minLines = 10
             setText(entry?.let { vault.text(it) }.orEmpty())

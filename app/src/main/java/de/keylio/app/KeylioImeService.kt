@@ -288,6 +288,18 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun spaceKey(): Button = key("Leer") { commitSpace() }
 
+    private fun commitSpace() {
+        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        val word = Regex("[\\\\p{L}]+$").find(before)?.value
+        commit(" ")
+        if (settingBool("autoCorrect", false) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
+            pendingAutoWord = word
+            try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) { pendingAutoWord = null }
+        }
+        lastRequestedWord = ""
+        updateSuggestions()
+    }
+
     private fun rebuildKeyboard() {
         val old = keyboardRoot ?: return
         val parent = old.parent as? ViewGroup ?: return

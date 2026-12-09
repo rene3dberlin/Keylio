@@ -1,15 +1,15 @@
 package de.keylio.app
 
-import android.app.AlertDialog
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputConnection
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -79,53 +79,59 @@ class KeylioImeService : InputMethodService() {
     }
 
     private fun letterKey(ch: Char) = key(if (shifted) ch.uppercaseChar().toString() else ch.toString()) {
-        commit(if (shifted) ch.uppercaseChar().toString() else ch.toString())
+        val useShift = shifted
+        commit(if (useShift) ch.uppercaseChar().toString() else ch.toString())
         shifted = false
-        if (keyboardRoot != null) rebuildKeyboard()
+        if (useShift) rebuildKeyboard()
     }
 
     private fun rebuildKeyboard() {
         val old = keyboardRoot ?: return
+        val parent = old.parent as? ViewGroup ?: return
+        val index = parent.indexOfChild(old)
         val fresh = buildKeyboard()
-        (old.parent as? android.view.ViewGroup)?.let { parent ->
-            val index = parent.indexOfChild(old)
-            parent.removeViewAt(index)
-            parent.addView(fresh, index)
-        }
+        parent.removeViewAt(index)
+        parent.addView(fresh, index)
     }
 
     private fun showSavedTexts() {
-        val entries = try { VaultDatabase(this).list() } catch (_: Exception) { emptyList() }
+        val root = keyboardRoot ?: return
+        root.removeAllViews()
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply { text = "Gespeicherte Texte"; textSize = 17f; setPadding(dp(8), dp(8), 0, dp(8)) },
+            LinearLayout.LayoutParams(0, dp(48), 1f))
+        header.addView(key("Zurück") { rebuildKeyboard() }, LinearLayout.LayoutParams(dp(88), dp(44)))
+        root.addView(header)
+        val entries = try { VaultDatabase(this).list() } catch (e: Exception) {
+            Toast.makeText(this, "Bibliothek konnte nicht geladen werden: ${e.message}", Toast.LENGTH_LONG).show()
+            emptyList()
+        }
         if (entries.isEmpty()) {
-            Toast.makeText(this, "Noch keine Texte gespeichert", Toast.LENGTH_SHORT).show()
+            root.addView(TextView(this).apply { text = "Noch keine gespeicherten Texte."; setPadding(dp(12), dp(16), dp(12), dp(16)) })
             return
         }
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
         val scroll = ScrollView(this)
         val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         entries.forEach { entry ->
             val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             item.addView(TextView(this).apply {
-                text = (if (entry.pinned) "📌 " else "") + entry.title + if (entry.category.isNotBlank()) " · ${entry.category}" else ""
-                textSize = 15f
-                setPadding(dp(6), dp(12), dp(6), dp(12))
-            }, weight(1f))
+                text = (if (entry.pinned) "★ " else "") + entry.title
+                textSize = 14f
+                setPadding(dp(8), dp(10), dp(4), dp(10))
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
             item.addView(key("Einfügen") {
                 try {
                     val value = VaultDatabase(this).text(entry)
                     currentInputConnection?.commitText(value, 1)
-                    Toast.makeText(this, "Text eingefügt", Toast.LENGTH_SHORT).show()
+                    rebuildKeyboard()
                 } catch (e: Exception) {
                     Toast.makeText(this, "Text konnte nicht geladen werden: ${e.message}", Toast.LENGTH_LONG).show()
                 }
-            }, weight(0.8f))
+            }, LinearLayout.LayoutParams(dp(104), dp(44)))
             rows.addView(item)
         }
         scroll.addView(rows)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
-        AlertDialog.Builder(this).setTitle("Keylio – gespeicherte Texte")
-            .setView(panel).setNegativeButton("Schließen", null)
-            .setNeutralButton("Bibliothek öffnen") { _, _ -> openLibrary() }.show()
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun saveClipboardText() {
@@ -135,20 +141,31 @@ class KeylioImeService : InputMethodService() {
             Toast.makeText(this, "Zwischenablage ist leer oder nicht zugänglich", Toast.LENGTH_SHORT).show()
             return
         }
-        val title = android.widget.EditText(this).apply {
+        val root = keyboardRoot ?: return
+        root.removeAllViews()
+        val title = EditText(this).apply {
             hint = "Titel für den gespeicherten Text"
+            setSingleLine(true)
             setText("Clipboard ${java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date())}")
         }
-        AlertDialog.Builder(this).setTitle("In Keylio speichern").setMessage("${value.length} Zeichen werden lokal gespeichert.")
-            .setView(title).setNegativeButton("Abbrechen", null)
-            .setPositiveButton("Speichern") { _, _ ->
-                try {
-                    VaultDatabase(this).save(title.text.toString(), "Clipboard", value)
-                    Toast.makeText(this, "Dauerhaft in Keylio gespeichert", Toast.LENGTH_SHORT).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Speichern fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }.show()
+        root.addView(TextView(this).apply {
+            text = "Der aktuelle Zwischenablageinhalt wird lokal gespeichert. Zeichen: ${value.length}"
+            textSize = 14f
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        })
+        root.addView(title)
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(key("Abbrechen") { rebuildKeyboard() }, weight(1f))
+        buttons.addView(key("Speichern") {
+            try {
+                VaultDatabase(this).save(title.text.toString(), "Clipboard", value)
+                Toast.makeText(this, "Dauerhaft in Keylio gespeichert", Toast.LENGTH_SHORT).show()
+                rebuildKeyboard()
+            } catch (e: Exception) {
+                Toast.makeText(this, "Speichern fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }, weight(1f))
+        root.addView(buttons)
     }
 
     private fun openLibrary() {
@@ -162,7 +179,7 @@ class KeylioImeService : InputMethodService() {
         isAllCaps = false
         textSize = 14f
         setPadding(0, 0, 0, 0)
-        minHeight = dp(44)
+        minHeight = dp(42)
         setOnClickListener { action() }
     }
 

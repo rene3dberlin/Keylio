@@ -78,7 +78,7 @@ class KeylioImeService : InputMethodService() {
         header.addView(TextView(this).apply{text="Gespeicherte Texte";textSize=17f;setTextColor(fg());setPadding(dp(8),dp(8),0,dp(8))},LinearLayout.LayoutParams(0,dp(48),1f))
         header.addView(key("Zurück"){rebuildKeyboard()},LinearLayout.LayoutParams(dp(88),dp(44))); root.addView(header)
         var entries=try{VaultDatabase(this).list()}catch(e:Exception){Toast.makeText(this,"Bibliothek konnte nicht geladen werden: ${e.message}",Toast.LENGTH_LONG).show();emptyList()}
-        if(settingBool("pinnedFirst",true)) entries=entries.sortedByDescending{it.pinned}
+        if(settingBool("recentFirst",true)) { val last=prefs.getLong("lastEntry",-1L); entries=entries.sortedByDescending{it.id==last} }; if(settingBool("pinnedFirst",true)) entries=entries.sortedWith(compareByDescending<Entry>{it.pinned}.thenByDescending{it.id==prefs.getLong("lastEntry",-1L)})
         if(entries.isEmpty()){root.addView(TextView(this).apply{text="Noch keine gespeicherten Texte.";setTextColor(fg());setPadding(dp(12),dp(16),dp(12),dp(16))});return}
         val scroll=ScrollView(this); val rows=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         entries.forEach{entry->
@@ -104,7 +104,7 @@ class KeylioImeService : InputMethodService() {
         buttons.addView(key("Speichern"){try{VaultDatabase(this).save(title.text.toString(),"Clipboard",value);Toast.makeText(this,"Dauerhaft in Keylio gespeichert",Toast.LENGTH_SHORT).show();rebuildKeyboard()}catch(e:Exception){Toast.makeText(this,"Speichern fehlgeschlagen: ${e.message}",Toast.LENGTH_LONG).show()}},weight(1f));root.addView(buttons)
     }
     private fun openLibrary(){startActivity(Intent(this,LibraryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))}
-    private fun commit(value:String){currentInputConnection?.commitText(value,1); if(settingBool("vibration",true)) currentInputConnection?.performContextMenuAction(0); if(settingBool("sound",false)) playSoundEffect(android.view.SoundEffectConstants.CLICK)}
+    private fun commit(value:String){currentInputConnection?.commitText(value,1)}
     private fun key(label:String,action:()->Unit)=Button(this).apply {
         text=label;isAllCaps=false;textSize=settingInt("font",14).toFloat();setTextColor(fg());setPadding(0,0,0,0)
         val outlined=prefs.getString("keyStyle","filled")=="outlined"

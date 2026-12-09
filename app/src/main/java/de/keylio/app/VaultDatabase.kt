@@ -24,14 +24,11 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
         if (oldVersion < 2) {
             db.rawQuery("SELECT id,title,category FROM entries", null).use { cursor ->
                 while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-                    val title = cursor.getString(1)
-                    val category = cursor.getString(2)
                     val values = ContentValues().apply {
-                        put("title", crypto.encryptText(title))
-                        put("category", crypto.encryptText(category))
+                        put("title", crypto.encryptText(cursor.getString(1)))
+                        put("category", crypto.encryptText(cursor.getString(2)))
                     }
-                    db.update("entries", values, "id=?", arrayOf(id.toString()))
+                    db.update("entries", values, "id=?", arrayOf(cursor.getLong(0).toString()))
                 }
             }
         }
@@ -57,26 +54,35 @@ class VaultDatabase(context: Context) : SQLiteOpenHelper(context, "keylio_vault.
         }
     }
 
+    @Synchronized fun saveClipboard(text: String, limit: Int = 100): Long {
+        require(text.isNotBlank()) { "Die Zwischenablage enthält keinen Text." }
+        val existing = list("Clipboard").firstOrNull { runCatching { this.text(it) == text }.getOrDefault(false) }
+        if (existing != null) {
+            writableDatabase.execSQL("UPDATE entries SET updated_at=? WHERE id=?", arrayOf(System.currentTimeMillis(), existing.id))
+            return existing.id
+        }
+        val id = save("Clipboard · ${java.text.SimpleDateFormat("dd.MM. HH:mm", java.util.Locale.GERMANY).format(java.util.Date())}", "Clipboard", text)
+        val entries = list("Clipboard").sortedByDescending { it.updatedAt }
+        entries.drop(limit.coerceIn(20, 200)).forEach { delete(it) }
+        return id
+    }
+
     @Synchronized fun list(query: String = ""): List<Entry> {
         val result = mutableListOf<Entry>()
-        readableDatabase.rawQuery(
-            "SELECT id,title,category,pinned,updated_at,file_name FROM entries ORDER BY pinned DESC, updated_at DESC",
-            null
-        ).use { cursor ->
+        readableDatabase.rawQuery("SELECT id,title,category,pinned,updated_at,file_name FROM entries ORDER BY pinned DESC, updated_at DESC", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val title = crypto.decryptText(cursor.getString(1))
                 val category = crypto.decryptText(cursor.getString(2))
-                val entry = Entry(cursor.getLong(0), title, category,
-                    cursor.getInt(3) != 0, cursor.getLong(4), cursor.getString(5))
-                if (query.isBlank() || title.contains(query, true) ||
-                    category.contains(query, true) ||
-                    runCatching { crypto.read(entry.fileName).contains(query, true) }.getOrDefault(false)) {
-                    result += entry
-                }
+                val entry = Entry(cursor.getLong(0), title, category, cursor.getInt(3) != 0, cursor.getLong(4), cursor.getString(5))
+                if (query.isBlank() || title.contains(query, true) || category.contains(query, true) ||
+                    runCatching { crypto.read(entry.fileName).contains(query, true) }.getOrDefault(false)) result += entry
             }
         }
         return result
     }
+
+    @Synchronized fun clipboardHistory(limit: Int = 100): List<Entry> =
+        list("Clipboard").filter { it.category.equals("Clipboard", true) }.sortedByDescending { it.updatedAt }.take(limit)
 
     @Synchronized fun text(entry: Entry): String = crypto.read(entry.fileName)
 

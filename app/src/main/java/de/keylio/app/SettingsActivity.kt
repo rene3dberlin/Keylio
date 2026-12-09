@@ -12,6 +12,7 @@ import android.widget.*
 class SettingsActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("keylio_settings", MODE_PRIVATE) }
     private lateinit var root: LinearLayout
+    private lateinit var activeSection: LinearLayout
     private var dark = false
     private val bgColor get() = if (dark) Color.rgb(15, 20, 31) else Color.rgb(244, 247, 252)
     private val cardColor get() = if (dark) Color.rgb(27, 35, 49) else Color.WHITE
@@ -135,6 +136,7 @@ class SettingsActivity : Activity() {
         texts.addView(TextView(this).apply { text = subtitle; textSize = 11f; setTextColor(mutedColor); setPadding(0, dp(2), 0, 0) })
         header.addView(texts)
         card.addView(header)
+        activeSection = card
         card.content()
         root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
     }
@@ -150,8 +152,8 @@ class SettingsActivity : Activity() {
             buttonTintList = android.content.res.ColorStateList.valueOf(accent)
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
         })
-        addView(row)
-        addView(View(this@SettingsActivity).apply { setBackgroundColor(if (dark) 0x22FFFFFF else 0x11000000) }, LinearLayout.LayoutParams(-1, dp(1)))
+        activeSection.addView(row)
+        activeSection.addView(View(this@SettingsActivity).apply { setBackgroundColor(if (dark) 0x22FFFFFF else 0x11000000) }, LinearLayout.LayoutParams(-1, dp(1)))
     }
 
     private fun slider(title: String, key: String, min: Int, max: Int, def: Int, suffix: String) {
@@ -173,7 +175,7 @@ class SettingsActivity : Activity() {
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
-        block.addView(line); block.addView(bar); addView(block)
+        block.addView(line); block.addView(bar); activeSection.addView(block)
     }
 
     private fun choice(title: String, key: String, labels: List<String>, values: List<String>) {
@@ -194,7 +196,7 @@ class SettingsActivity : Activity() {
                 }
             }
         }
-        row.addView(spinner); addView(row)
+        row.addView(spinner); activeSection.addView(row)
     }
 
     private fun actionButton(label: String, primary: Boolean, action: () -> Unit) = TextView(this).apply {

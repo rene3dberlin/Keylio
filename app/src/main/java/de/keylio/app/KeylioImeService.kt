@@ -92,7 +92,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         rebuildKeyboard()
     }
 
-    override fun onGetSuggestions(results: Array<out SuggestionsInfo>, sequence: Int) {
+    override fun onGetSuggestions(results: Array<out SuggestionsInfo>) {
         val info = results.firstOrNull() ?: return
         val suggestions = (0 until info.suggestionsCount).mapNotNull { info.getSuggestionAt(it) }
             .filter { it.isNotBlank() }.distinct().take(4)
@@ -120,7 +120,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         showSuggestions(suggestions)
     }
 
-    override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>, sequence: Int) = Unit
+    override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>) = Unit
 
     private fun requestSuggestions(word: String) {
         if (sensitiveField || !settingBool("suggestions", true) || word.length < 2) {
@@ -308,7 +308,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         var downX = 0f
         var moved = false
         var lastStep = 0
-        return key("Leer") { commit(" "); updateSuggestions() }.apply {
+        return key("Leer") { commitSpace() }.apply {
             setOnTouchListener { view, event ->
                 if (!settingBool("cursorSwipe", true)) return@setOnTouchListener false
                 when (event.action) {
@@ -332,6 +332,18 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                 }
             }
         }
+    }
+
+    private fun commitSpace() {
+        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        val word = Regex("[\\\\p{L}]+$").find(before)?.value
+        commit(" ")
+        if (settingBool("autoCorrect", false) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
+            pendingAutoWord = word
+            try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) { pendingAutoWord = null }
+        }
+        lastRequestedWord = ""
+        updateSuggestions()
     }
 
     private fun moveCursor(delta: Int) {

@@ -23,6 +23,8 @@ class SettingsActivity : Activity() {
         choice("Farbschema", "theme", listOf("Hell","Dunkel","Automatisch"), listOf("light","dark","system"))
         choice("Tastenform", "shape", listOf("Abgerundet","Eckig"), listOf("round","square"))
         choice("Tastenstil", "keyStyle", listOf("Gefüllt","Umrandet"), listOf("filled","outlined"))
+        choice("Farbakzent", "colorPreset", listOf("Blau","Violett","Grün","Orange","Graphit"), listOf("blue","purple","green","orange","graphite"))
+        slider("Tastentransparenz", "keyOpacity", 60, 100, 100, "%")
         section("Bedienung")
         toggle("Vibration beim Tippen", "vibration", true)
         toggle("Tastenton", "sound", false)

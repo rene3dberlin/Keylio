@@ -99,12 +99,20 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val autoWord = pendingAutoWord
         if (autoWord != null) {
             pendingAutoWord = null
+            val attributes = info.suggestionsAttributes
+            val isMisspelled = (attributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0 ||
+                (attributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) == 0
             val replacement = suggestions.firstOrNull()
-            if (replacement != null && !replacement.equals(autoWord, true) && settingBool("autoCorrect", false)) {
+            if (isMisspelled && replacement != null && !replacement.equals(autoWord, true) &&
+                settingBool("autoCorrect", true) && !sensitiveField) {
                 val before = currentInputConnection?.getTextBeforeCursor(autoWord.length + 1, 0)?.toString()
+                // Nur korrigieren, wenn direkt nach dem Wort noch genau das Leerzeichen steht.
+                // So wird niemals ein inzwischen weitergeschriebener Satz überschrieben.
                 if (before == "$autoWord ") {
+                    currentInputConnection?.beginBatchEdit()
                     currentInputConnection?.deleteSurroundingText(autoWord.length + 1, 0)
                     currentInputConnection?.commitText("$replacement ", 1)
+                    currentInputConnection?.endBatchEdit()
                 }
             }
         }
@@ -307,7 +315,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         val word = Regex("[\\p{L}]+$").find(before)?.value
         commit(" ")
-        if (settingBool("autoCorrect", false) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
+        if (settingBool("autoCorrect", true) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
             pendingAutoWord = word
             try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) { pendingAutoWord = null }
         }

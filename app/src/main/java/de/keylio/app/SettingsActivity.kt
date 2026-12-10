@@ -43,7 +43,7 @@ class SettingsActivity : Activity() {
             choice("Wörterbuch", "language", listOf("Automatisch","Deutsch","English"), listOf("auto","de","en"))
             toggle("Wortvorschläge", "Vorschläge oberhalb der Tastatur", "suggestions", true)
             toggle("Automatische Korrektur", "Häufige Tippfehler automatisch korrigieren", "autoCorrect", false)
-            toggle("Zahlenreihe", "Ziffern direkt über der Buchstabenreihe", "numberRow", false)
+            toggle("Zahlenreihe", "Ziffern direkt über der Buchstabenreihe", "numberRow", true)
             toggle("Sonderzeichen per langem Druck", "Zusätzliche Zeichen direkt erreichen", "longPressChars", true)
             toggle("Umlaute", "Ä, Ö und Ü direkt verfügbar", "umlauts", true)
         }

@@ -7,6 +7,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.view.WindowInsets
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -137,7 +139,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         if (items.isEmpty()) {
             row.addView(TextView(this).apply {
                 text = "Keylio · Vorschläge erscheinen hier"
-                textSize = 11f; gravity = Gravity.CENTER; setTextColor(fg())
+                textSize = 13f; gravity = Gravity.CENTER; setTextColor(fg())
             }, LinearLayout.LayoutParams(-1, dp(30)))
             return
         }
@@ -160,8 +162,18 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private fun buildKeyboard(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(4), dp(4), dp(4), dp(10))
             setBackgroundColor(bg())
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bottomInset = if (Build.VERSION.SDK_INT >= 30) {
+                    insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                } else {
+                    @Suppress("DEPRECATION")
+                    insets.systemWindowInsetBottom
+                }
+                view.setPadding(dp(4), dp(4), dp(4), bottomInset + dp(10))
+                insets
+            }
         }
         keyboardRoot = root
         val mode = prefs.getString("layoutMode", "normal")
@@ -237,7 +249,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             bottom.addView(key("↵") { commit("\n") }, weight(1f))
             root.addView(bottom)
         }
-        root.minimumHeight = dp((215 * settingInt("height", 100) / 100f).toInt())
+        root.minimumHeight = dp((235 * settingInt("height", 100) / 100f).toInt())
         return root
     }
 
@@ -261,6 +273,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             shifted = false
             if (wasShifted) rebuildKeyboard() else updateSuggestions()
         }
+        button.textSize = maxOf(settingInt("font", 18), 21).toFloat()
         button.tag = "keylio-letter:${ch.lowercaseChar()}"
         button.setOnLongClickListener {
             if (sensitiveField || !settingBool("longPressChars", true)) return@setOnLongClickListener true
@@ -406,7 +419,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private fun commit(value: String) { currentInputConnection?.commitText(value, 1) }
 
     private fun key(label: String, action: () -> Unit) = Button(this).apply {
-        text = label; isAllCaps = false; textSize = settingInt("font", 14).toFloat()
+        text = label; isAllCaps = false; textSize = maxOf(settingInt("font", 18), 18).toFloat()
         setTextColor(fg()); setPadding(0, 0, 0, 0)
         val outlined = prefs.getString("keyStyle", "filled") == "outlined"
         val primaryAction = label == "↵"

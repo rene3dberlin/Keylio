@@ -185,14 +185,19 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                 setPadding(0, dp(4), 0, dp(8))
             })
         } else {
-            val toolbar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            toolbar.addView(key("Keylio ▤") { openLibrary() }, weight(1f))
-            if (settingBool("showSaved", true)) toolbar.addView(key("Texte") { showSavedTexts() }, weight(.8f))
+            val toolbar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(0, dp(1), 0, dp(3))
+            }
             if (settingBool("clipboardButton", true) && settingBool("clipboardHistory", true))
-                toolbar.addView(key("Clipboard") { showClipboardHistory() }, weight(1f))
-            toolbar.addView(key("⚙") {
+                toolbar.addView(toolbarKey("▤", "Zwischenablage") { showClipboardHistory() }, weight(1f))
+            if (settingBool("showSaved", true))
+                toolbar.addView(toolbarKey("Aa", "Gespeicherte Texte") { showSavedTexts() }, weight(1f))
+            toolbar.addView(toolbarKey("K", "Keylio-Bibliothek") { openLibrary() }, weight(1f))
+            toolbar.addView(toolbarKey("⚙", "Einstellungen") {
                 startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }, weight(.5f))
+            }, weight(1f))
             root.addView(toolbar)
         }
 
@@ -203,7 +208,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         root.addView(suggestionRow)
         if (sensitiveField) suggestionRow?.visibility = View.GONE
-        if (settingBool("numberRow", false) && !symbols) addSymbolRow(root, "1234567890")
+        if (settingBool("numberRow", true) && !symbols) addSymbolRow(root, "1234567890")
         if (!symbols) {
             addLetterRow(root, "qwertzuiopü")
             addLetterRow(root, "asdfghjklöä")
@@ -213,13 +218,10 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             third.addView(key("⌫") { currentInputConnection?.deleteSurroundingText(1, 0); updateSuggestions() }, weight(1.15f))
             root.addView(third)
             val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            bottom.addView(key("?123") { symbols = true; rebuildKeyboard() }, weight(1.1f))
-            if (settingBool("umlauts", true)) {
-                bottom.addView(key("ä") { commit("ä"); updateSuggestions() }, weight(.85f))
-                bottom.addView(key("ö") { commit("ö"); updateSuggestions() }, weight(.85f))
-                bottom.addView(key("ü") { commit("ü"); updateSuggestions() }, weight(.85f))
-            }
-            bottom.addView(spaceKey(), weight(3.2f))
+            bottom.addView(key("?123") { symbols = true; rebuildKeyboard() }, weight(1.05f))
+            bottom.addView(key(",") { commit(","); updateSuggestions() }, weight(.75f))
+            bottom.addView(spaceKey(), weight(3.8f))
+            bottom.addView(key(".") { commit("."); updateSuggestions() }, weight(.75f))
             bottom.addView(key("↵") { commit("\n"); lastRequestedWord = ""; showSuggestions(emptyList()) }, weight(1.05f))
             root.addView(bottom)
         } else {
@@ -286,7 +288,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         else -> arrayOf(ch.toString())
     }
 
-    private fun spaceKey(): Button = key("Leer") { commitSpace() }
+    private fun spaceKey(): Button = key("Keylio") { commitSpace() }
 
     private fun commitSpace() {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
@@ -407,20 +409,42 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         text = label; isAllCaps = false; textSize = settingInt("font", 14).toFloat()
         setTextColor(fg()); setPadding(0, 0, 0, 0)
         val outlined = prefs.getString("keyStyle", "filled") == "outlined"
+        val primaryAction = label == "↵"
+        val functionKey = label in setOf("?123", "ABC", "⇧", "⌫", ",", ".")
+        val base = when {
+            primaryAction -> accent()
+            functionKey -> if (dark()) Color.rgb(75, 85, 101) else Color.rgb(232, 237, 245)
+            outlined -> bg()
+            dark() -> Color.rgb(62, 70, 83)
+            else -> Color.WHITE
+        }
+        setTextColor(if (primaryAction) Color.WHITE else fg())
         background = GradientDrawable().apply {
             val opacity = (settingInt("keyOpacity", 100) * 255 / 100).coerceIn(0, 255)
-            val base = if (outlined) bg() else if (dark()) Color.rgb(62,70,83) else Color.WHITE
             setColor(Color.argb(opacity, Color.red(base), Color.green(base), Color.blue(base)))
-            cornerRadius = dp(if (prefs.getString("shape", "round") == "round") 10 else 2).toFloat()
+            cornerRadius = dp(if (prefs.getString("shape", "round") == "round") 12 else 3).toFloat()
             if (outlined) setStroke(dp(1), accent())
         }
-        minHeight = dp((42 * settingInt("keyScale", 100) / 100f).toInt().coerceAtLeast(30))
+        elevation = dp(1).toFloat()
+        minHeight = dp((48 * settingInt("keyScale", 100) / 100f).toInt().coerceAtLeast(34))
         setOnClickListener {
             if (settingBool("vibration", true)) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
             if (settingBool("sound", false)) playSoundEffect(android.view.SoundEffectConstants.CLICK)
             action()
         }
     }
+
+    private fun toolbarKey(label: String, description: String, action: () -> Unit): Button =
+        key(label, action).apply {
+            contentDescription = description
+            textSize = 19f
+            minHeight = dp(39)
+            background = GradientDrawable().apply {
+                setColor(if (dark()) Color.rgb(43, 51, 64) else Color.WHITE)
+                cornerRadius = dp(13).toFloat()
+            }
+            elevation = dp(1).toFloat()
+        }
 
     private fun weight(value: Float) = LinearLayout.LayoutParams(
         0, dp((46 * settingInt("keyScale", 100) / 100f).toInt().coerceAtLeast(34)), value

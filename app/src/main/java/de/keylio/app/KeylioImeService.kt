@@ -453,7 +453,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         val word = Regex("[\\p{L}]+$").find(before)?.value
         if (nextWordMode && settingBool("spacebarPrediction", true) && currentSuggestions.isNotEmpty() && !sensitiveField) {
-            val candidate = currentSuggestions.first()
+            // Wie bei SwiftKey übernimmt die Leertaste den mittleren der drei Vorschläge.
+            val candidate = currentSuggestions.getOrElse(1) { currentSuggestions.first() }
             learnWordPair("$before$candidate")
             commit(candidate + " ")
         } else {

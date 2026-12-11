@@ -90,7 +90,6 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         pendingAutoWord = null
         lastRequestedWord = ""
         nextWordMode = false
-        learnedNextWords.clear()
         spellSession?.close()
         createSpellChecker()
         rebuildKeyboard()
@@ -163,34 +162,59 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             "er" to listOf("ist", "hat", "kann", "wird"),
             "sie" to listOf("ist", "hat", "kann", "sind"),
             "wir" to listOf("sind", "haben", "können", "werden"),
+            "ihr" to listOf("seid", "habt", "könnt", "werdet"),
             "das" to listOf("ist", "war", "kann", "wird"),
             "es" to listOf("ist", "gibt", "war", "geht"),
+            "man" to listOf("kann", "muss", "hat", "sollte"),
+            "heute" to listOf("ist", "habe", "geht", "wird"),
+            "morgen" to listOf("ist", "habe", "geht", "wird"),
+            "bitte" to listOf("schön", "sehr", "nicht", "sag"),
+            "danke" to listOf("dir", "schön", "für", "vielmals"),
+            "hallo" to listOf("🙂", "zusammen", "wie", "guten"),
+            "guten morgen" to listOf("😊", "zusammen", "wie", "ich"),
+            "guten abend" to listOf("😊", "zusammen", "ich", "wie"),
+            "vielen dank" to listOf("für", "dir", "🙂", "das"),
+            "wie geht" to listOf("es", "das", "dir", "euch"),
             "ich bin" to listOf("heute", "gerade", "gleich", "schon"),
             "ich habe" to listOf("das", "eine", "noch", "heute"),
+            "ich möchte" to listOf("gerne", "bitte", "das", "einen"),
+            "ich kann" to listOf("dir", "das", "heute", "morgen"),
+            "ich werde" to listOf("mich", "das", "dir", "heute"),
+            "du bist" to listOf("der", "die", "das", "wirklich"),
+            "du hast" to listOf("recht", "das", "eine", "heute"),
             "kannst du" to listOf("mir", "bitte", "das", "mal"),
-            "vielen dank" to listOf("für", "dir", "🙂"),
-            "guten morgen" to listOf("😊", "zusammen", "wie"),
-            "wie geht" to listOf("es", "das", "dir"),
-            "hallo" to listOf("🙂", " zusammen", "wie")
+            "können wir" to listOf("das", "uns", "heute", "morgen"),
+            "ich brauche" to listOf("eine", "das", "deine", "noch"),
+            "ich denke" to listOf("das", "wir", "du", "es"),
+            "ich hoffe" to listOf("das", "es", "wir", "du"),
+            "es gibt" to listOf("ein", "eine", "auch", "noch"),
+            "das ist" to listOf("ein", "eine", "sehr", "nicht"),
+            "das war" to listOf("ein", "sehr", "wirklich", "nicht"),
+            "mach das" to listOf("bitte", "so", "noch", "fertig"),
+            "bis später" to listOf("🙂", "dann", "und", "heute")
         )
-        val context = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty()
-            .trimEnd().lowercase(Locale.getDefault())
-        val twoWords = Regex("([\\p{L}]+\\s+[\\p{L}]+)$").find(context)?.value
-        val key = twoWords ?: previous.lowercase(Locale.getDefault())
-        val learned = learnedNextWords[previous.lowercase(Locale.getDefault())]
-            ?.entries?.sortedByDescending { it.value }?.map { it.key }.orEmpty()
-        val builtIn = seeds[key] ?: seeds[previous.lowercase(Locale.getDefault())].orEmpty()
+        val context = currentInputConnection?.getTextBeforeCursor(160, 0)?.toString().orEmpty()
+            .lowercase(Locale.getDefault())
+        val tokens = Regex("[\\p{L}]+").findAll(context).map { it.value }.toList()
+        val twoWordKey = if (tokens.size >= 2) "${tokens[tokens.lastIndex - 1]} ${tokens.last()}" else ""
+        val oneWordKey = tokens.lastOrNull() ?: previous.lowercase(Locale.getDefault())
+        val learned = (learnedNextWords[twoWordKey]?.entries
+            ?: learnedNextWords[oneWordKey]?.entries)
+            ?.sortedByDescending { it.value }?.map { it.key }.orEmpty()
+        val builtIn = (seeds[twoWordKey] ?: seeds[oneWordKey]).orEmpty()
         return (learned + builtIn).distinct().take(3)
     }
 
     private fun learnWordPair(beforeSpace: String) {
         if (sensitiveField) return
-        val words = Regex("[\\p{L}]+").findAll(beforeSpace).map { it.value.lowercase(Locale.getDefault()) }.toList()
+        val words = Regex("[\\p{L}]+").findAll(beforeSpace.lowercase(Locale.getDefault()))
+            .map { it.value }.toList()
         if (words.size < 2) return
-        val previous = words[words.lastIndex - 1]
-        val current = words.last()
-        val counts = learnedNextWords.getOrPut(previous) { mutableMapOf() }
-        counts[current] = (counts[current] ?: 0) + 1
+        val target = words.last()
+        val context = if (words.size >= 3) "${words[words.lastIndex - 2]} ${words[words.lastIndex - 1]}"
+            else words[words.lastIndex - 1]
+        val counts = learnedNextWords.getOrPut(context) { mutableMapOf() }
+        counts[target] = (counts[target] ?: 0) + 1
     }
 
     private fun showSuggestions(values: List<String>) {

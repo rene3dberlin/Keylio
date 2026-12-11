@@ -37,6 +37,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private var lastRequestedWord = ""
     private var pendingAutoWord: String? = null
     private var nextWordMode = false
+    private var currentSuggestions: List<String> = emptyList()
     private val learnedNextWords = mutableMapOf<String, MutableMap<String, Int>>()
     private val prefs by lazy { getSharedPreferences("keylio_settings", Context.MODE_PRIVATE) }
 
@@ -100,6 +101,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         pendingAutoWord = null
         lastRequestedWord = ""
         nextWordMode = false
+        currentSuggestions = emptyList()
+        shifted = settingBool("autoCapitalize", true) && shouldCapitalizeNext()
         spellSession?.close()
         createSpellChecker()
         rebuildKeyboard()
@@ -134,6 +137,11 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             updateSuggestions()
             return
         }
+        // Antworten des Spellcheckers dürfen keine neueren Eingaben überschreiben.
+        val activeWord = Regex("[\\p{L}]+$").find(
+            currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        )?.value.orEmpty()
+        if (activeWord != lastRequestedWord) return
         nextWordMode = false
         showSuggestions(suggestions)
     }
@@ -258,9 +266,10 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private fun showSuggestions(values: List<String>) {
         val row = suggestionRow ?: return
         row.removeAllViews()
-        if (sensitiveField || !settingBool("suggestions", true)) { row.visibility = View.GONE; return }
+        currentSuggestions = values.take(3)
+        if (sensitiveField || !settingBool("suggestions", true)) { row.visibility = View.GONE; currentSuggestions = emptyList(); return }
         row.visibility = View.VISIBLE
-        val items = values.take(4)
+        val items = currentSuggestions
         if (items.isEmpty()) {
             row.addView(TextView(this).apply {
                 text = "Keylio · Vorschläge erscheinen hier"
@@ -400,7 +409,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val shown = if (shifted) ch.uppercaseChar().toString() else ch.toString()
         val button = key(shown) {
             val wasShifted = shifted
-            commit(if (wasShifted) ch.uppercaseChar().toString() else ch.toString())
+            val autoUpper = settingBool("autoCapitalize", true) && shouldCapitalizeNext()
+            commit(if (wasShifted || autoUpper) ch.uppercaseChar().toString() else ch.toString())
             shifted = false
             if (wasShifted) rebuildKeyboard() else updateSuggestions()
         }
@@ -434,11 +444,22 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun spaceKey(): Button = key("Keylio") { commitSpace() }
 
+    private fun shouldCapitalizeNext(): Boolean {
+        val before = currentInputConnection?.getTextBeforeCursor(8, 0)?.toString().orEmpty()
+        return before.isBlank() || before.endsWith("\\n") || Regex("[.!?]\\s*$").containsMatchIn(before)
+    }
+
     private fun commitSpace() {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         val word = Regex("[\\p{L}]+$").find(before)?.value
-        if (!word.isNullOrBlank()) learnWordPair(before)
-        commit(" ")
+        if (nextWordMode && settingBool("spacebarPrediction", true) && currentSuggestions.isNotEmpty() && !sensitiveField) {
+            val candidate = currentSuggestions.first()
+            learnWordPair("$before$candidate")
+            commit(candidate + " ")
+        } else {
+            if (!word.isNullOrBlank()) learnWordPair(before)
+            commit(" ")
+        }
         if (settingBool("autoCorrect", true) && !word.isNullOrBlank() && word.length >= 2 && !sensitiveField) {
             pendingAutoWord = word
             val session = spellSession

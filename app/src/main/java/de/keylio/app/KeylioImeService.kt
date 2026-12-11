@@ -446,7 +446,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun shouldCapitalizeNext(): Boolean {
         val before = currentInputConnection?.getTextBeforeCursor(8, 0)?.toString().orEmpty()
-        return before.isBlank() || before.endsWith("\\n") || Regex("[.!?]\\s*$").containsMatchIn(before)
+        return before.isBlank() || before.endsWith("\n") || Regex("[.!?]\\s*$").containsMatchIn(before)
     }
 
     private fun commitSpace() {
@@ -472,7 +472,12 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                 applyOfflineCorrection(word)
             }
             // Falls der System-Spellchecker nicht antwortet, greift die lokale Korrektur trotzdem.
-            Handler(Looper.getMainLooper()).postDelayed({ applyOfflineCorrection(word) }, 450)
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (pendingAutoWord == word) {
+                    pendingAutoWord = null
+                    applyOfflineCorrection(word)
+                }
+            }, 450)
         }
         lastRequestedWord = ""
         Handler(Looper.getMainLooper()).postDelayed({ updateSuggestions() }, 80)

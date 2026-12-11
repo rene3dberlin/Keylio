@@ -41,7 +41,7 @@ class SettingsActivity : Activity() {
         root.addView(heroCard())
         sectionCard("⌨", "Intelligentes Tippen", "So passt sich Keylio deiner Eingabe an.") {
             choice("Wörterbuch", "language", listOf("Automatisch","Deutsch","English"), listOf("auto","de","en"))
-            toggle("Wortvorschläge", "Vorschläge oberhalb der Tastatur", "suggestions", true)
+            toggle("Wort- & Satzvorschläge", "Aktuelles Wort korrigieren und passende nächste Wörter anbieten", "suggestions", true)
             toggle("Automatische Korrektur", "Häufige Tippfehler nach Leerzeichen automatisch korrigieren", "autoCorrect", true)
             toggle("Zahlenreihe", "Ziffern direkt über der Buchstabenreihe", "numberRow", true)
             toggle("Sonderzeichen per langem Druck", "Zusätzliche Zeichen direkt erreichen", "longPressChars", true)

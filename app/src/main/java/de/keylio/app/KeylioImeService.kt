@@ -65,6 +65,16 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         super.onDestroy()
     }
 
+    override fun onWindowShown() {
+        super.onWindowShown()
+        Handler(Looper.getMainLooper()).post {
+            if (keyboardRoot != null) {
+                rebuildKeyboard()
+                updateSuggestions()
+            }
+        }
+    }
+
     private fun createSpellChecker() {
         try {
             val language = prefs.getString("language", "auto")
@@ -93,6 +103,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         spellSession?.close()
         createSpellChecker()
         rebuildKeyboard()
+        Handler(Looper.getMainLooper()).postDelayed({ updateSuggestions() }, 100)
     }
 
     override fun onGetSuggestions(results: Array<out SuggestionsInfo>) {
@@ -135,7 +146,13 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         if (word == lastRequestedWord) return
         lastRequestedWord = word
-        try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) {}
+        val session = spellSession
+        if (session == null) {
+            showSuggestions(offlineWordSuggestions(word))
+            return
+        }
+        try { session.getSuggestions(arrayOf(TextInfo(word)), 5, true) }
+        catch (_: Exception) { showSuggestions(offlineWordSuggestions(word)) }
     }
 
     private fun updateSuggestions() {
@@ -153,6 +170,27 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         } else {
             nextWordMode = false
             requestSuggestions(word)
+        }
+    }
+
+    private fun offlineWordSuggestions(word: String): List<String> {
+        val known = listOf("aber","alle","also","andere","auch","auf","aus","bei","bin","bitte","das","dass","dein","dem","den","der","des","die","dir","doch","du","ein","eine","einen","er","es","euch","für","ganz","geben","geht","gerne","gibt","gut","haben","hallo","hat","heute","hier","ich","ihm","ihn","im","immer","in","ist","ja","jetzt","kein","kann","kannst","man","mehr","mich","mir","mit","morgen","muss","nach","nicht","noch","nur","oder","schon","sehr","sein","sind","so","über","und","uns","vom","von","vor","war","warum","was","weil","weiter","welche","wenn","wer","wie","wieder","wir","wird","wissen","zu","zum","zur")
+        return known.filter { it.startsWith(word.lowercase(Locale.GERMAN)) && it != word.lowercase(Locale.GERMAN) }.take(3)
+    }
+
+    private fun offlineCorrection(word: String): String? {
+        val corrections = mapOf("isch" to "ich","ihc" to "ich","nciht" to "nicht","nichtt" to "nicht","dsa" to "das","daas" to "das","udn" to "und","uund" to "und","wiel" to "weil","wnen" to "wenn","dnan" to "dann","aslo" to "also","alos" to "also","teh" to "the","hte" to "the","adn" to "and","taht" to "that","thier" to "their","freind" to "friend")
+        return corrections[word.lowercase(Locale.GERMAN)]
+    }
+
+    private fun applyOfflineCorrection(word: String) {
+        val replacement = offlineCorrection(word) ?: return
+        val before = currentInputConnection?.getTextBeforeCursor(word.length + 1, 0)?.toString()
+        if (before == "$word ") {
+            currentInputConnection?.beginBatchEdit()
+            currentInputConnection?.deleteSurroundingText(word.length + 1, 0)
+            currentInputConnection?.commitText("$replacement ", 1)
+            currentInputConnection?.endBatchEdit()
         }
     }
 
@@ -265,7 +303,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                     @Suppress("DEPRECATION")
                     insets.systemWindowInsetBottom
                 }
-                view.setPadding(dp(4), dp(4), dp(4), bottomInset + dp(10))
+                // IME-Inset ist auf manchen Geräten 0, obwohl die Navigationsfläche sichtbar ist.
+                view.setPadding(dp(4), dp(4), dp(4), maxOf(bottomInset, dp(28)) + dp(8))
                 insets
             }
         }
@@ -402,12 +441,19 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val word = Regex("[\\p{L}]+$").find(before)?.value
         if (!word.isNullOrBlank()) learnWordPair(before)
         commit(" ")
-        if (settingBool("autoCorrect", true) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
+        if (settingBool("autoCorrect", true) && !word.isNullOrBlank() && word.length >= 2 && !sensitiveField) {
             pendingAutoWord = word
-            try { spellSession?.getSuggestions(arrayOf(TextInfo(word)), 5, true) } catch (_: Exception) { pendingAutoWord = null }
+            val session = spellSession
+            if (session != null) {
+                try { session.getSuggestions(arrayOf(TextInfo(word)), 5, true) }
+                catch (_: Exception) { pendingAutoWord = null; applyOfflineCorrection(word) }
+            } else {
+                pendingAutoWord = null
+                applyOfflineCorrection(word)
+            }
         }
         lastRequestedWord = ""
-        updateSuggestions()
+        Handler(Looper.getMainLooper()).postDelayed({ updateSuggestions() }, 80)
     }
 
     private fun rebuildKeyboard() {

@@ -120,6 +120,10 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                 }
             }
         }
+        if (autoWord != null) {
+            updateSuggestions()
+            return
+        }
         nextWordMode = false
         showSuggestions(suggestions)
     }

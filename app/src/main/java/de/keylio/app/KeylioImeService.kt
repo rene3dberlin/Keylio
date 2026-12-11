@@ -141,10 +141,12 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private fun updateSuggestions() {
         if (sensitiveField || !settingBool("suggestions", true)) return
         val before = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty()
-        val word = Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
+        val atWordBoundary = before.isNotEmpty() &&
+            (before.last().isWhitespace() || before.last() in ".!?,;:")
+        val word = if (atWordBoundary) "" else Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
         if (word.isBlank()) {
             lastRequestedWord = ""
-            val previous = Regex("[\\p{L}]+(?=\\s*$)").find(before.trimEnd())?.value.orEmpty()
+            val previous = Regex("[\\p{L}]+$").find(before.trimEnd { it.isWhitespace() || it in ".!?,;:" })?.value.orEmpty()
             val predictions = predictNextWords(previous)
             nextWordMode = predictions.isNotEmpty()
             showSuggestions(predictions)

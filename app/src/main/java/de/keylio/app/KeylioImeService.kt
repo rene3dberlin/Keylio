@@ -36,6 +36,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private var suggestionRow: LinearLayout? = null
     private var lastRequestedWord = ""
     private var pendingAutoWord: String? = null
+    private var nextWordMode = false
+    private val learnedNextWords = mutableMapOf<String, MutableMap<String, Int>>()
     private val prefs by lazy { getSharedPreferences("keylio_settings", Context.MODE_PRIVATE) }
 
     private fun settingInt(k: String, d: Int) = prefs.getInt(k, d)
@@ -87,6 +89,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             v == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
         pendingAutoWord = null
         lastRequestedWord = ""
+        nextWordMode = false
+        learnedNextWords.clear()
         spellSession?.close()
         createSpellChecker()
         rebuildKeyboard()
@@ -116,6 +120,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                 }
             }
         }
+        nextWordMode = false
         showSuggestions(suggestions)
     }
 
@@ -132,10 +137,56 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun updateSuggestions() {
         if (sensitiveField || !settingBool("suggestions", true)) return
-        val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        val before = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty()
         val word = Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
-        if (word.isBlank()) { lastRequestedWord = ""; showSuggestions(emptyList()) }
-        else requestSuggestions(word)
+        if (word.isBlank()) {
+            lastRequestedWord = ""
+            val previous = Regex("[\\p{L}]+(?=\\s*$)").find(before.trimEnd())?.value.orEmpty()
+            val predictions = predictNextWords(previous)
+            nextWordMode = predictions.isNotEmpty()
+            showSuggestions(predictions)
+        } else {
+            nextWordMode = false
+            requestSuggestions(word)
+        }
+    }
+
+    private fun predictNextWords(previous: String): List<String> {
+        if (previous.isBlank()) return emptyList()
+        val seeds = mapOf(
+            "ich" to listOf("bin", "habe", "möchte", "kann", "werde"),
+            "du" to listOf("bist", "hast", "kannst", "möchtest", "wirst"),
+            "er" to listOf("ist", "hat", "kann", "wird"),
+            "sie" to listOf("ist", "hat", "kann", "sind"),
+            "wir" to listOf("sind", "haben", "können", "werden"),
+            "das" to listOf("ist", "war", "kann", "wird"),
+            "es" to listOf("ist", "gibt", "war", "geht"),
+            "ich bin" to listOf("heute", "gerade", "gleich", "schon"),
+            "ich habe" to listOf("das", "eine", "noch", "heute"),
+            "kannst du" to listOf("mir", "bitte", "das", "mal"),
+            "vielen dank" to listOf("für", "dir", "🙂"),
+            "guten morgen" to listOf("😊", "zusammen", "wie"),
+            "wie geht" to listOf("es", "das", "dir"),
+            "hallo" to listOf("🙂", " zusammen", "wie")
+        )
+        val context = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty()
+            .trimEnd().lowercase(Locale.getDefault())
+        val twoWords = Regex("([\\p{L}]+\\s+[\\p{L}]+)$").find(context)?.value
+        val key = twoWords ?: previous.lowercase(Locale.getDefault())
+        val learned = learnedNextWords[previous.lowercase(Locale.getDefault())]
+            ?.entries?.sortedByDescending { it.value }?.map { it.key }.orEmpty()
+        val builtIn = seeds[key] ?: seeds[previous.lowercase(Locale.getDefault())].orEmpty()
+        return (learned + builtIn).distinct().take(3)
+    }
+
+    private fun learnWordPair(beforeSpace: String) {
+        if (sensitiveField) return
+        val words = Regex("[\\p{L}]+").findAll(beforeSpace).map { it.value.lowercase(Locale.getDefault()) }.toList()
+        if (words.size < 2) return
+        val previous = words[words.lastIndex - 1]
+        val current = words.last()
+        val counts = learnedNextWords.getOrPut(previous) { mutableMapOf() }
+        counts[current] = (counts[current] ?: 0) + 1
     }
 
     private fun showSuggestions(values: List<String>) {
@@ -153,12 +204,17 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         items.forEach { candidate ->
             row.addView(key(candidate) {
-                val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
-                val word = Regex("[\\p{L}]+$").find(before)?.value
-                if (!word.isNullOrEmpty()) {
-                    currentInputConnection?.deleteSurroundingText(word.length, 0)
-                    currentInputConnection?.commitText(candidate, 1)
+                if (nextWordMode) {
+                    currentInputConnection?.commitText(candidate.trim() + " ", 1)
+                } else {
+                    val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+                    val word = Regex("[\\p{L}]+$").find(before)?.value
+                    if (!word.isNullOrEmpty()) {
+                        currentInputConnection?.deleteSurroundingText(word.length, 0)
+                        currentInputConnection?.commitText(candidate, 1)
+                    }
                 }
+                nextWordMode = false
                 lastRequestedWord = ""
                 updateSuggestions()
             }, LinearLayout.LayoutParams(0, dp(34), 1f))
@@ -314,6 +370,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private fun commitSpace() {
         val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         val word = Regex("[\\p{L}]+$").find(before)?.value
+        if (!word.isNullOrBlank()) learnWordPair(before)
         commit(" ")
         if (settingBool("autoCorrect", true) && !word.isNullOrBlank() && word.length >= 3 && !sensitiveField) {
             pendingAutoWord = word

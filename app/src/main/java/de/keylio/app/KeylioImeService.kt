@@ -146,11 +146,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         if (word == lastRequestedWord) return
         lastRequestedWord = word
-        val session = spellSession
-        if (session == null) {
-            showSuggestions(offlineWordSuggestions(word))
-            return
-        }
+        // Sofort lokale Vorschläge anzeigen; der System-Spellchecker darf sie anschließend ergänzen.
+        showSuggestions(offlineWordSuggestions(word))
+        val session = spellSession ?: return
         try { session.getSuggestions(arrayOf(TextInfo(word)), 5, true) }
         catch (_: Exception) { showSuggestions(offlineWordSuggestions(word)) }
     }
@@ -451,6 +449,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
                 pendingAutoWord = null
                 applyOfflineCorrection(word)
             }
+            // Falls der System-Spellchecker nicht antwortet, greift die lokale Korrektur trotzdem.
+            Handler(Looper.getMainLooper()).postDelayed({ applyOfflineCorrection(word) }, 450)
         }
         lastRequestedWord = ""
         Handler(Looper.getMainLooper()).postDelayed({ updateSuggestions() }, 80)

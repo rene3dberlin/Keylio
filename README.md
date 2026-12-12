@@ -11,7 +11,15 @@
 - Search through titles, categories and the full text body.
 - AES-256-GCM encryption for saved bodies and library metadata, with a non-exportable Android Keystore key.
 - Password-protected portable backup using PBKDF2-HMAC-SHA256 and AES-GCM; backup files can be restored on a different Android device.
-- Password / secure input fields disable Keylio's saved-text and clipboard controls.
+- Samsung-inspired keyboard presentation with a SwiftKey-style three-word suggestion row.
+- Offline German word completion and next-word prediction backed by bundled 50k word and 50k bigram frequency tables.
+- Optional local learning of word combinations; learned counts are encrypted with Android Keystore-backed AES-GCM and never leave the device.
+- Spell-checker callbacks are correlated to their original input so delayed results cannot overwrite newer text.
+- Password / secure input fields disable Keylio's saved-text, clipboard and prediction-learning controls.
+
+## Smart typing data
+
+The German prediction tables are bundled in the APK and are used entirely on-device. Their third-party origins and licenses are documented in `app/src/main/assets/THIRD_PARTY_NOTICES.txt`. The app does not download language data or send typed text to a service. Local learning can be disabled in the keyboard settings.
 
 ## Privacy
 

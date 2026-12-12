@@ -181,7 +181,10 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     }
 
     private fun updateSuggestions() {
-        if (sensitiveField || !settingBool("suggestions", true)) return
+        if (sensitiveField || !settingBool("suggestions", true)) {
+            showSuggestions(emptyList())
+            return
+        }
         val before = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty()
         val atWordBoundary = before.isNotEmpty() &&
             (before.last().isWhitespace() || before.last() in ".!?,;:")
@@ -265,9 +268,10 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val tokens = Regex("[\\p{L}]+").findAll(context).map { it.value }.toList()
         val twoWordKey = if (tokens.size >= 2) "${tokens[tokens.lastIndex - 1]} ${tokens.last()}" else ""
         val oneWordKey = tokens.lastOrNull() ?: previous.lowercase(Locale.getDefault())
-        val learned = (learnedNextWords[twoWordKey]?.entries
-            ?: learnedNextWords[oneWordKey]?.entries)
-            ?.sortedByDescending { it.value }?.map { it.key }.orEmpty()
+        val learned = if (settingBool("learnPredictions", true)) {
+            (learnedNextWords[twoWordKey]?.entries ?: learnedNextWords[oneWordKey]?.entries)
+                ?.sortedByDescending { it.value }?.map { it.key }.orEmpty()
+        } else emptyList()
         val corpus = GermanPredictionModel.nextWords(oneWordKey, 3)
         val builtIn = (seeds[twoWordKey] ?: seeds[oneWordKey]).orEmpty()
         return (learned + corpus + builtIn).distinct().take(3)

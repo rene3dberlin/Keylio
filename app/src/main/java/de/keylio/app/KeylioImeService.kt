@@ -42,6 +42,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private var nextWordMode = false
     private var currentSuggestions: List<String> = emptyList()
     private val learnedNextWords = mutableMapOf<String, MutableMap<String, Int>>()
+    private val learningStore by lazy { CryptoStore(filesDir.resolve("prediction")) }
+    private val learningHandler = Handler(Looper.getMainLooper())
+    private val persistLearningRunnable = Runnable { persistLearnedWords() }
     private val prefs by lazy { getSharedPreferences("keylio_settings", Context.MODE_PRIVATE) }
 
     private fun settingInt(k: String, d: Int) = prefs.getInt(k, d)
@@ -61,12 +64,15 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     override fun onCreate() {
         super.onCreate()
         createSpellChecker()
+        loadLearnedWords()
         GermanPredictionModel.preload(this) {
             if (keyboardRoot != null && !sensitiveField) updateSuggestions()
         }
     }
 
     override fun onDestroy() {
+        learningHandler.removeCallbacks(persistLearningRunnable)
+        persistLearnedWords()
         spellSession?.close()
         spellSession = null
         super.onDestroy()
@@ -268,7 +274,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     }
 
     private fun learnWordPair(beforeSpace: String) {
-        if (sensitiveField) return
+        if (sensitiveField || !settingBool("learnPredictions", true)) return
         val words = Regex("[\\p{L}]+").findAll(beforeSpace.lowercase(Locale.getDefault()))
             .map { it.value }.toList()
         if (words.size < 2) return
@@ -276,7 +282,32 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val context = if (words.size >= 3) "${words[words.lastIndex - 2]} ${words[words.lastIndex - 1]}"
             else words[words.lastIndex - 1]
         val counts = learnedNextWords.getOrPut(context) { mutableMapOf() }
-        counts[target] = (counts[target] ?: 0) + 1
+        counts[target] = ((counts[target] ?: 0) + 1).coerceAtMost(9999)
+        while (learnedNextWords.size > 2000) learnedNextWords.remove(learnedNextWords.keys.first())
+        counts.entries.sortedByDescending { it.value }.drop(12).forEach { counts.remove(it.key) }
+        learningHandler.removeCallbacks(persistLearningRunnable)
+        learningHandler.postDelayed(persistLearningRunnable, 900)
+    }
+
+    private fun loadLearnedWords() {
+        if (!settingBool("learnPredictions", true)) return
+        val file = java.io.File(filesDir.resolve("prediction"), "learned_pairs.kdat")
+        if (!file.exists()) return
+        runCatching { learningStore.read("learned_pairs.kdat") }.getOrNull()?.lineSequence()?.forEach { line ->
+            val parts = line.split('\t')
+            if (parts.size == 3 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                val count = parts[2].toIntOrNull()?.coerceIn(1, 9999) ?: 0
+                if (count > 0) learnedNextWords.getOrPut(parts[0]) { mutableMapOf() }[parts[1]] = count
+            }
+        }
+    }
+
+    private fun persistLearnedWords() {
+        if (learnedNextWords.isEmpty()) return
+        val serialized = learnedNextWords.entries.flatMap { (context, candidates) ->
+            candidates.map { (word, count) -> "$context\t$word\t$count" }
+        }.joinToString("\n")
+        runCatching { learningStore.write("learned_pairs.kdat", serialized) }
     }
 
     private fun showSuggestions(values: List<String>) {
@@ -296,6 +327,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         items.forEach { candidate ->
             row.addView(key(candidate) {
                 if (nextWordMode) {
+                    val before = currentInputConnection?.getTextBeforeCursor(120, 0)?.toString().orEmpty()
+                    learnWordPair(before.trimEnd() + " " + candidate.trim())
                     currentInputConnection?.commitText(candidate.trim() + " ", 1)
                 } else {
                     val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()

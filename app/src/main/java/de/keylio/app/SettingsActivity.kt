@@ -43,6 +43,7 @@ class SettingsActivity : Activity() {
             choice("Wörterbuch", "language", listOf("Automatisch","Deutsch","English"), listOf("auto","de","en"))
             toggle("Wort- & Satzvorschläge", "Drei passende Wörter wie bei SwiftKey anzeigen", "suggestions", true)
             toggle("Vorhersage mit Leertaste", "Mittleren Wortvorschlag durch erneutes Tippen auf die Leertaste übernehmen", "spacebarPrediction", true)
+            toggle("Lokal aus Eingaben lernen", "Keylio merkt sich Wortkombinationen verschlüsselt nur auf diesem Gerät", "learnPredictions", true)
             toggle("Automatische Korrektur", "Häufige Tippfehler nach Leerzeichen automatisch korrigieren", "autoCorrect", true)
             toggle("Automatische Großschreibung", "Satzanfänge und den ersten Buchstaben automatisch großschreiben", "autoCapitalize", true)
             toggle("Zahlenreihe", "Ziffern direkt über der Buchstabenreihe", "numberRow", true)

@@ -1,0 +1,20 @@
+Keylio – third-party language data notices
+
+1) German next-word bigram frequency data
+File: de_bigrams_50k.txt
+Source: synth-inc/predictive-bigrams, data/de_bigrams_50k.txt
+Repository: https://github.com/synth-inc/predictive-bigrams
+Underlying source: Leipzig Corpora Collection (Universität Leipzig, Sächsische Akademie der Wissenschaften zu Leipzig and InfAI).
+The bigram counts are derived from the Leipzig Corpora Collection and are redistributed under Creative Commons Attribution 4.0 International (CC BY 4.0).
+Attribution: Leipzig Corpora Collection, https://wortschatz.uni-leipzig.de/
+License: https://creativecommons.org/licenses/by/4.0/
+
+2) German word-frequency data
+File: de_word_frequency_50k.txt
+Source: lleic/de-book-frequency, WordFrequency/wordfrequency_50k.txt
+Repository: https://github.com/lleic/de-book-frequency
+The source repository distributes this work under the Apache License, Version 2.0.
+License text: https://www.apache.org/licenses/LICENSE-2.0
+Copyright and attribution notices from the source repository are retained by reference to the source above.
+
+The datasets are used locally on-device for word completion and next-word suggestions. No text typed by the user is sent to either source or to any server.

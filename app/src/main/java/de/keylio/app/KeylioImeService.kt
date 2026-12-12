@@ -196,6 +196,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val word = if (atWordBoundary) "" else Regex("[\\p{L}]+$").find(before)?.value.orEmpty()
         if (word.isBlank()) {
             lastRequestedWord = ""
+            lastSuggestionSequence = -1
             val previous = Regex("[\\p{L}]+$").find(before.trimEnd { it.isWhitespace() || it in ".!?,;:" })?.value.orEmpty()
             val predictions = predictNextWords(previous)
             nextWordMode = predictions.isNotEmpty()

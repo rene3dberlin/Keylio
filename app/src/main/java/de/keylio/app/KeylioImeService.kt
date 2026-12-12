@@ -58,6 +58,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     override fun onCreate() {
         super.onCreate()
         createSpellChecker()
+        GermanPredictionModel.preload(this) {
+            if (keyboardRoot != null && !sensitiveField) updateSuggestions()
+        }
     }
 
     override fun onDestroy() {
@@ -181,7 +184,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun offlineWordSuggestions(word: String): List<String> {
         val known = listOf("aber","alle","also","andere","auch","auf","aus","bei","bin","bitte","das","dass","dein","dem","den","der","des","die","dir","doch","du","ein","eine","einen","er","es","euch","für","ganz","geben","geht","gerne","gibt","gut","haben","hallo","hat","heute","hier","ich","ihm","ihn","im","immer","in","ist","ja","jetzt","kein","kann","kannst","man","mehr","mich","mir","mit","morgen","muss","nach","nicht","noch","nur","oder","schon","sehr","sein","sind","so","über","und","uns","vom","von","vor","war","warum","was","weil","weiter","welche","wenn","wer","wie","wieder","wir","wird","wissen","zu","zum","zur")
-        return known.filter { it.startsWith(word.lowercase(Locale.GERMAN)) && it != word.lowercase(Locale.GERMAN) }.take(3)
+        return (GermanPredictionModel.complete(word) + known.filter {
+            it.startsWith(word.lowercase(Locale.GERMAN)) && it != word.lowercase(Locale.GERMAN)
+        }).distinct().take(3)
     }
 
     private fun offlineCorrection(word: String): String? {
@@ -247,8 +252,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val learned = (learnedNextWords[twoWordKey]?.entries
             ?: learnedNextWords[oneWordKey]?.entries)
             ?.sortedByDescending { it.value }?.map { it.key }.orEmpty()
+        val corpus = GermanPredictionModel.nextWords(oneWordKey, 3)
         val builtIn = (seeds[twoWordKey] ?: seeds[oneWordKey]).orEmpty()
-        return (learned + builtIn).distinct().take(3)
+        return (learned + corpus + builtIn).distinct().take(3)
     }
 
     private fun learnWordPair(beforeSpace: String) {

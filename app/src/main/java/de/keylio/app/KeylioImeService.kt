@@ -36,6 +36,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     private var suggestionRow: LinearLayout? = null
     private var lastRequestedWord = ""
     private var pendingAutoWord: String? = null
+    private var pendingAutoSequence = -1
+    private var lastSuggestionSequence = -1
+    private var spellSequence = 0
     private var nextWordMode = false
     private var currentSuggestions: List<String> = emptyList()
     private val learnedNextWords = mutableMapOf<String, MutableMap<String, Int>>()
@@ -102,6 +105,8 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
             v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             v == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
         pendingAutoWord = null
+        pendingAutoSequence = -1
+        lastSuggestionSequence = -1
         lastRequestedWord = ""
         nextWordMode = false
         currentSuggestions = emptyList()
@@ -116,31 +121,34 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         val info = results.firstOrNull() ?: return
         val suggestions = (0 until info.suggestionsCount).mapNotNull { info.getSuggestionAt(it) }
             .filter { it.isNotBlank() }.distinct().take(4)
-        val autoWord = pendingAutoWord
-        if (autoWord != null) {
+
+        // Separate sequence IDs prevent a late spell-check response from correcting
+        // a different word typed afterwards.
+        if (info.cookie == 2 && info.sequence == pendingAutoSequence) {
+            val autoWord = pendingAutoWord
             pendingAutoWord = null
-            val attributes = info.suggestionsAttributes
-            val isMisspelled = (attributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0 ||
-                (attributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) == 0
-            val replacement = suggestions.firstOrNull()
-            if (isMisspelled && replacement != null && !replacement.equals(autoWord, true) &&
-                settingBool("autoCorrect", true) && !sensitiveField) {
-                val before = currentInputConnection?.getTextBeforeCursor(autoWord.length + 1, 0)?.toString()
-                // Nur korrigieren, wenn direkt nach dem Wort noch genau das Leerzeichen steht.
-                // So wird niemals ein inzwischen weitergeschriebener Satz überschrieben.
-                if (before == "$autoWord ") {
-                    currentInputConnection?.beginBatchEdit()
-                    currentInputConnection?.deleteSurroundingText(autoWord.length + 1, 0)
-                    currentInputConnection?.commitText("$replacement ", 1)
-                    currentInputConnection?.endBatchEdit()
+            pendingAutoSequence = -1
+            if (autoWord != null) {
+                val attributes = info.suggestionsAttributes
+                val isMisspelled = (attributes and SuggestionsInfo.RESULT_ATTR_LOOKS_LIKE_TYPO) != 0 ||
+                    (attributes and SuggestionsInfo.RESULT_ATTR_IN_THE_DICTIONARY) == 0
+                val replacement = suggestions.firstOrNull()
+                if (isMisspelled && replacement != null && !replacement.equals(autoWord, true) &&
+                    settingBool("autoCorrect", true) && !sensitiveField) {
+                    val before = currentInputConnection?.getTextBeforeCursor(autoWord.length + 1, 0)?.toString()
+                    if (before == "$autoWord ") {
+                        currentInputConnection?.beginBatchEdit()
+                        currentInputConnection?.deleteSurroundingText(autoWord.length + 1, 0)
+                        currentInputConnection?.commitText("$replacement ", 1)
+                        currentInputConnection?.endBatchEdit()
+                    }
                 }
             }
-        }
-        if (autoWord != null) {
             updateSuggestions()
             return
         }
-        // Antworten des Spellcheckers dürfen keine neueren Eingaben überschreiben.
+
+        if (info.cookie != 1 || info.sequence != lastSuggestionSequence) return
         val activeWord = Regex("[\\p{L}]+$").find(
             currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         )?.value.orEmpty()
@@ -160,7 +168,9 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         // Sofort lokale Vorschläge anzeigen; der System-Spellchecker darf sie anschließend ergänzen.
         showSuggestions(offlineWordSuggestions(word))
         val session = spellSession ?: return
-        try { session.getSuggestions(arrayOf(TextInfo(word)), 5, true) }
+        val sequence = ++spellSequence
+        lastSuggestionSequence = sequence
+        try { session.getSuggestions(arrayOf(TextInfo(word, 1, sequence)), 5, true) }
         catch (_: Exception) { showSuggestions(offlineWordSuggestions(word)) }
     }
 
@@ -469,18 +479,28 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         }
         if (settingBool("autoCorrect", true) && !word.isNullOrBlank() && word.length >= 2 && !sensitiveField) {
             pendingAutoWord = word
+            val sequence = ++spellSequence
+            pendingAutoSequence = sequence
             val session = spellSession
             if (session != null) {
-                try { session.getSuggestions(arrayOf(TextInfo(word)), 5, true) }
-                catch (_: Exception) { pendingAutoWord = null; applyOfflineCorrection(word) }
+                try { session.getSuggestions(arrayOf(TextInfo(word, 2, sequence)), 5, true) }
+                catch (_: Exception) {
+                    if (pendingAutoSequence == sequence) {
+                        pendingAutoWord = null
+                        pendingAutoSequence = -1
+                        applyOfflineCorrection(word)
+                    }
+                }
             } else {
                 pendingAutoWord = null
+                pendingAutoSequence = -1
                 applyOfflineCorrection(word)
             }
-            // Falls der System-Spellchecker nicht antwortet, greift die lokale Korrektur trotzdem.
+            // Fallback nur für genau diese Anfrage, nie für ein späteres gleiches Wort.
             Handler(Looper.getMainLooper()).postDelayed({
-                if (pendingAutoWord == word) {
+                if (pendingAutoSequence == sequence && pendingAutoWord == word) {
                     pendingAutoWord = null
+                    pendingAutoSequence = -1
                     applyOfflineCorrection(word)
                 }
             }, 450)

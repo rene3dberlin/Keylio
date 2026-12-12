@@ -49,6 +49,11 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     private fun settingInt(k: String, d: Int) = prefs.getInt(k, d)
     private fun settingBool(k: String, d: Boolean) = prefs.getBoolean(k, d)
+    private fun isGermanInput(): Boolean = when (prefs.getString("language", "auto")) {
+        "de" -> true
+        "en" -> false
+        else -> Locale.getDefault().language != "en"
+    }
     private fun dark() = prefs.getString("theme", "system") == "dark" ||
         (prefs.getString("theme", "system") == "system" && (resources.configuration.uiMode and 0x30) == 0x20)
     private fun bg() = if (dark()) Color.rgb(27,31,39) else Color.rgb(226,230,237)
@@ -202,6 +207,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     }
 
     private fun offlineWordSuggestions(word: String): List<String> {
+        if (!isGermanInput()) return emptyList()
         val known = listOf("aber","alle","also","andere","auch","auf","aus","bei","bin","bitte","das","dass","dein","dem","den","der","des","die","dir","doch","du","ein","eine","einen","er","es","euch","für","ganz","geben","geht","gerne","gibt","gut","haben","hallo","hat","heute","hier","ich","ihm","ihn","im","immer","in","ist","ja","jetzt","kein","kann","kannst","man","mehr","mich","mir","mit","morgen","muss","nach","nicht","noch","nur","oder","schon","sehr","sein","sind","so","über","und","uns","vom","von","vor","war","warum","was","weil","weiter","welche","wenn","wer","wie","wieder","wir","wird","wissen","zu","zum","zur")
         return (GermanPredictionModel.complete(word) + known.filter {
             it.startsWith(word.lowercase(Locale.GERMAN)) && it != word.lowercase(Locale.GERMAN)
@@ -225,7 +231,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
     }
 
     private fun predictNextWords(previous: String): List<String> {
-        if (previous.isBlank()) return emptyList()
+        if (previous.isBlank() || !isGermanInput()) return emptyList()
         val seeds = mapOf(
             "ich" to listOf("bin", "habe", "möchte", "kann", "werde"),
             "du" to listOf("bist", "hast", "kannst", "möchtest", "wirst"),
@@ -274,7 +280,7 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
         } else emptyList()
         val corpus = GermanPredictionModel.nextWords(oneWordKey, 3)
         val builtIn = (seeds[twoWordKey] ?: seeds[oneWordKey]).orEmpty()
-        return (learned + corpus + builtIn).distinct().take(3)
+        return (learned + builtIn + corpus).distinct().take(3)
     }
 
     private fun learnWordPair(beforeSpace: String) {

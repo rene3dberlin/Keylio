@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -68,6 +69,14 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     override fun onCreate() {
         super.onCreate()
+        // Keep the IME window inside the system-bar safe area. On Android 15+
+        // edge-to-edge can otherwise move the keyboard underneath gesture/3-button nav.
+        window?.window?.let { imeWindow ->
+            if (Build.VERSION.SDK_INT >= 30) imeWindow.setDecorFitsSystemWindows(true)
+            imeWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            imeWindow.navigationBarColor = bg()
+            if (Build.VERSION.SDK_INT >= 29) imeWindow.isNavigationBarContrastEnforced = false
+        }
         createSpellChecker()
         loadLearnedWords()
         GermanPredictionModel.preload(this) {
@@ -110,6 +119,12 @@ class KeylioImeService : InputMethodService(), SpellCheckerSessionListener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // Re-apply after the target app changes focus; some Android builds reset IME insets.
+        window?.window?.let { imeWindow ->
+            if (Build.VERSION.SDK_INT >= 30) imeWindow.setDecorFitsSystemWindows(true)
+            imeWindow.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            imeWindow.navigationBarColor = bg()
+        }
         val v = info?.inputType?.and(android.text.InputType.TYPE_MASK_VARIATION) ?: 0
         sensitiveField = v == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD ||
             v == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||

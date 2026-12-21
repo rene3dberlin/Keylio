@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
-        android:label="Keylio"
+        android:label="Keylio V2"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
@@ -16,7 +16,7 @@
         </activity>
         <service
             android:name=".KeylioImeService"
-            android:label="Keylio"
+            android:label="Keylio V2"
             android:permission="android.permission.BIND_INPUT_METHOD"
             android:exported="true">
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>

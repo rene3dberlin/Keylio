@@ -1,8 +1,12 @@
-# Keylio
+# Keylio V2
 
 **Keyboard & Clipboard** — a privacy-first Android keyboard and local text vault.
 
-## Included in the first implementation
+## V2 starting point
+
+Keylio V2 starts from the existing native Kotlin Android input-method project. The current repository contains the Keylio keyboard, clipboard vault, offline German suggestions and local encrypted backup. The Samsung Keyboard APK has **not** been included in this public repository; it is proprietary software and requires redistribution permission before it can be published here. The V2 integration work must therefore use code and assets that can legally be redistributed, or a separately authorized Samsung source package.
+
+## Included in the current codebase
 
 - Native Kotlin Android Input Method Editor with German QWERTZ keys, shift, delete, umlauts, numbers and symbols.
 - Saved texts and code snippets available directly from the keyboard with one-tap insertion.
@@ -27,12 +31,6 @@ Keylio is designed to work entirely offline. The manifest does not request the A
 
 Local vault encryption uses the device's Android Keystore. That local key is not included in exports. Portable backups use a separate password-derived key so they can be moved to another device. Keep the backup password safe; without it, the backup cannot be decrypted.
 
-## Important limits
-
-The app does not impose an artificial number-of-entries limit. Practical limits depend on device storage, Android memory, and the receiving app's text-input implementation. Very large code or Base64 entries should be tested on the target device before relying on them for critical workflows.
-
-The current debug build is an early development build, not a Play Store release. Keyboard layout, backup/restore, large-text behavior and device compatibility still need hands-on testing.
-
 ## Build
 
-Open the project in Android Studio and build the app module, or use the included GitHub Actions workflow to build a debug APK.
+The Android application ID remains `de.keylio.app`, with V2 version name `2.0.0` and version code `200`. Build the APK in Android Studio or use the GitHub Actions workflow. CI publishes an artifact named `Keylio-V2-debug`.

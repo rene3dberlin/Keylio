@@ -1,4 +1,4 @@
-name: Android CI
+name: Keylio V2 Android CI
 
 on:
   push:
@@ -33,15 +33,15 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/keylio-signing.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/keylio-signing.jks" >> "$GITHUB_ENV"
           fi
-      - name: Build debug APK
+      - name: Build Keylio V2 debug APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK
+      - name: Upload Keylio V2 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Keylio-debug
+          name: Keylio-V2-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
